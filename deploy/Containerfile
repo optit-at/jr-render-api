@@ -1,5 +1,5 @@
 # Build stage: compile the service and lay out its jars.
-FROM docker.io/library/eclipse-temurin:21.0.13.1_2-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138 AS build
+FROM docker.io/library/eclipse-temurin:24.0.2_12-jdk-noble@sha256:dacac8e9a0df0d2bd24e702b4431132875c249930b70555ebd7ca285b5bee684 AS build
 WORKDIR /src
 COPY gradlew settings.gradle.kts build.gradle.kts ./
 COPY gradle gradle
@@ -11,7 +11,7 @@ RUN ./gradlew --no-daemon --quiet installDist
 
 # Runtime: a JRE with fontconfig and the DejaVu fonts (JasperReports Server measures
 # text with them when a report's font is not installed, so the layout matches).
-FROM docker.io/library/eclipse-temurin:21.0.13.1_2-jre-noble@sha256:db4cf61361c5cea7f09b6bbfecfc909f5be488e00f8fb03a17c4426df1e05a25
+FROM docker.io/library/eclipse-temurin:24.0.2_12-jre-noble@sha256:b416d02335e702b0403ff280de9475a3348e29382285969c9d4e17862ce632e7
 LABEL org.opencontainers.image.source="https://github.com/optit-at/jr-render-api" \
       org.opencontainers.image.description="Renders JasperReports report units to PDF and HTML over HTTP"
 RUN groupadd --system --gid 10001 app \
