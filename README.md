@@ -107,13 +107,22 @@ Environment variables:
 | `JR_JASPER_PROPERTIES` | none | a properties file of JasperReports settings for this instance |
 | `TZ`, `JAVA_TOOL_OPTIONS` | UTC, none | the JVM's time zone and options, for example `-Duser.language=de -Duser.country=AT` for the default locale |
 
-Three JasperReports settings default to what JasperReports Server 7.8 (library 6.14) does, so documents come out the same after the switch. `JR_JASPER_PROPERTIES` overrides them:
+The JasperReports settings are the library's own, with one exception that matches JasperReports Server: a font a report names but the service does not have falls back to the JVM's default font (`net.sf.jasperreports.awt.ignore.missing.font=true`). `JR_JASPER_PROPERTIES` sets others and can override that one.
 
-| Setting | Default | Effect |
-| --- | --- | --- |
-| `net.sf.jasperreports.awt.ignore.missing.font` | `true` | a font a report names but the service does not have falls back to the JVM's default font |
-| `net.sf.jasperreports.text.save.line.breaks` | `true` | HTML breaks text where the fill measured it, not wherever the browser wraps it |
-| `net.sf.jasperreports.legacy.text.measuring` | `true` | text is measured as before library 6.20, which truncated its height; without it a stretching text can be up to a point taller, and everything below it moves |
+### Coming from JasperReports Server
+
+Reports laid out on a JasperReports Server with a library older than 6.20.5 (server 7.8 has 6.14) come out the same with these two lines in the `JR_JASPER_PROPERTIES` file:
+
+```properties
+# Keep the line breaks the fill measured; the HTML export writes them out, so the
+# browser breaks text where the engine did, as on the server.
+net.sf.jasperreports.text.save.line.breaks=true
+# Measure text as libraries before 6.20.5 did, truncating its height. Without it a
+# stretching text can be up to a point taller, and everything below it moves.
+net.sf.jasperreports.legacy.text.measuring=true
+```
+
+They describe how the reports were laid out, not the service, so the file belongs with the reports: in the reports folder, say, as `JR_JASPER_PROPERTIES=/reports/jasperreports.properties`. It is read at startup. The second line is a bridge: once the reports are adjusted to the current text measuring, for example when they are converted to library 7, it goes. `text.save.line.breaks` can also be set per report or per text field.
 
 ### Fonts
 

@@ -22,7 +22,7 @@ import net.sf.jasperreports.engine.xml.JRXmlLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Text comes out where JasperReports Server 7.8 puts it, unless the operator says otherwise. */
+/** Text is laid out as the library does, or as JasperReports Server 7.8 does when the operator says so. */
 class LayoutTest {
 
     /** Synthetic: a stretching text that takes two lines of a font every instance has. */
@@ -46,22 +46,22 @@ class LayoutTest {
     Path folder;
 
     @Test
-    void measuresAndBreaksTextAsTheServerDoes() throws Exception {
+    void measuresTextAsTheLibraryDoes() throws Exception {
         JRPrintText text = fill(App.baseContext(config(null)));
-        assertEquals(20, text.getHeight(), "two lines of 10.48 points, truncated as library 6.14 does");
-        assertArrayEquals(new short[] {11}, text.getLineBreakOffsets(), "kept for the HTML export");
+        assertEquals(21, text.getHeight(), "two lines of 10.48 points");
+        assertNull(text.getLineBreakOffsets());
     }
 
     @Test
-    void takesTheOperatorsSettingsOverItsOwn() throws Exception {
+    void measuresAndBreaksTextAsTheServerDoesWithItsSettings() throws Exception {
         Path properties = folder.resolve("jasperreports.properties");
         Files.writeString(properties, """
-                net.sf.jasperreports.legacy.text.measuring=false
-                net.sf.jasperreports.text.save.line.breaks=false
+                net.sf.jasperreports.text.save.line.breaks=true
+                net.sf.jasperreports.legacy.text.measuring=true
                 """);
         JRPrintText text = fill(App.baseContext(config(properties)));
-        assertEquals(21, text.getHeight(), "the library's own measuring");
-        assertNull(text.getLineBreakOffsets());
+        assertEquals(20, text.getHeight(), "truncated, as library 6.14 does");
+        assertArrayEquals(new short[] {11}, text.getLineBreakOffsets(), "kept for the HTML export");
     }
 
     private static Config config(Path properties) {
