@@ -68,9 +68,13 @@ final class App implements AutoCloseable {
     }
 
     /**
-     * The JasperReports settings of this instance. The defaults match what
-     * JasperReports Server does with the same reports: a font that is not installed
-     * falls back to the JVM's default instead of failing the report.
+     * The JasperReports settings of this instance. The defaults make the same reports
+     * come out as JasperReports Server 7.8 (library 6.14) renders them: a font that is
+     * not installed falls back to the JVM's default instead of failing the report; the
+     * HTML breaks text where the fill measured it, rather than wherever the browser
+     * wraps; and text is measured as before library 6.20, which truncated a text's
+     * height, so a stretching text is not up to a point taller and nothing below it
+     * moves. {@code JR_JASPER_PROPERTIES} can override each of them.
      */
     static JasperReportsContext baseContext(Config config) {
         SimpleJasperReportsContext context = new SimpleJasperReportsContext(DefaultJasperReportsContext.getInstance());
@@ -79,6 +83,8 @@ final class App implements AutoCloseable {
         context.setExtensions(PersistenceServiceFactory.class,
                 List.of(FileRepositoryPersistenceServiceFactory.getInstance()));
         context.setProperty("net.sf.jasperreports.awt.ignore.missing.font", "true");
+        context.setProperty("net.sf.jasperreports.text.save.line.breaks", "true");
+        context.setProperty("net.sf.jasperreports.legacy.text.measuring", "true");
         context.setProperty("net.sf.jasperreports.jdbc.fetch.size", String.valueOf(config.fetchSize()));
         if (config.jasperPropertiesFile() != null) {
             Properties properties = new Properties();

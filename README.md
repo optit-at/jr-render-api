@@ -107,7 +107,13 @@ Environment variables:
 | `JR_JASPER_PROPERTIES` | none | a properties file of JasperReports settings for this instance |
 | `TZ`, `JAVA_TOOL_OPTIONS` | UTC, none | the JVM's time zone and options, for example `-Duser.language=de -Duser.country=AT` for the default locale |
 
-The defaults match JasperReports Server's handling of fonts: a font a report names but the service does not have falls back to the JVM's default font (`net.sf.jasperreports.awt.ignore.missing.font=true`).
+Three JasperReports settings default to what JasperReports Server 7.8 (library 6.14) does, so documents come out the same after the switch. `JR_JASPER_PROPERTIES` overrides them:
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `net.sf.jasperreports.awt.ignore.missing.font` | `true` | a font a report names but the service does not have falls back to the JVM's default font |
+| `net.sf.jasperreports.text.save.line.breaks` | `true` | HTML breaks text where the fill measured it, not wherever the browser wraps it |
+| `net.sf.jasperreports.legacy.text.measuring` | `true` | text is measured as before library 6.20, which truncated its height; without it a stretching text can be up to a point taller, and everything below it moves |
 
 ### Fonts
 
