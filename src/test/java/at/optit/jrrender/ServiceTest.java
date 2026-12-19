@@ -1,6 +1,7 @@
 package at.optit.jrrender;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -132,6 +133,14 @@ class ServiceTest {
     }
 
     @Test
+    void convertsANumberDefaultToTheDeclaredClassAsTheServerDoes() throws Exception {
+        // minTotal is a BigDecimal whose Groovy default, 0, is an Integer; the query binds it.
+        assertTrue(html("Demo/invoice.html?invoiceId=1").contains("ACME CORP"), "the default");
+        assertTrue(html("Demo/invoice.html?invoiceId=1&minTotal=30").contains("ACME CORP"), "a value sent");
+        assertFalse(html("Demo/invoice.html?invoiceId=1&minTotal=30.01").contains("ACME CORP"), "a value sent");
+    }
+
+    @Test
     void refusesWrongOrMissingCredentials() throws Exception {
         HttpResponse<byte[]> missing = client.send(
                 HttpRequest.newBuilder(URI.create(base + REPORTS + "Demo/plain.pdf")).build(),
@@ -241,6 +250,12 @@ class ServiceTest {
         assertEquals(status, response.statusCode());
         assertEquals(message + "\n", new String(response.body(), StandardCharsets.UTF_8));
         assertEquals("text/plain; charset=UTF-8", response.headers().firstValue("Content-Type").orElseThrow());
+    }
+
+    private static String html(String report) throws IOException, InterruptedException {
+        HttpResponse<byte[]> response = get(report, USER, PASSWORD);
+        assertEquals(200, response.statusCode(), report);
+        return new String(response.body(), StandardCharsets.UTF_8);
     }
 
     private static HttpResponse<byte[]> get(String report, String user, String password)

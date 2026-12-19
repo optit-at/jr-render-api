@@ -69,7 +69,7 @@ Every jrxml is compiled at startup. The folder is then polled: a changed file is
 | `Locale` | `de`, `de_AT` or `de-AT` |
 | `Collection`, `List`, `Set` | the parameter repeated (`?id=1&id=2`), each value converted to the nested type |
 
-`userLocale` (`de_AT`) and `userTimezone` (`Europe/Vienna`) set the report's locale and time zone, as on the server. A parameter that is not sent gets the report's default value; parameters the report does not declare are ignored.
+`userLocale` (`de_AT`) and `userTimezone` (`Europe/Vienna`) set the report's locale and time zone, as on the server. A parameter that is not sent gets the report's default value. A number default of another class than the declared one is converted to it, as the server converts it: in Groovy, the default `0` of a `BigDecimal` parameter is an `Integer`, which the report's query would fail on. Parameters the report does not declare are ignored.
 
 | Status | When |
 | --- | --- |

@@ -2,6 +2,8 @@ package at.optit.jrrender;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
@@ -82,6 +84,32 @@ class ParameterBinderTest {
         assertBadRequest("userLocale", "!!", "userLocale: cannot read '!!'");
         assertBadRequest("userLocale", "de_!!", "userLocale: cannot read 'de_!!'");
         assertBadRequest("userTimezone", "Mars/Base", "userTimezone: unknown time zone 'Mars/Base'");
+    }
+
+    @Test
+    void findsTheNumberDefaultsARequestLeftOut() throws Exception {
+        JasperReport invoice = JasperCompileManager.compileReport(
+                Fixtures.source().resolve("Demo/invoice/main.jrxml").toString());
+        assertEquals(List.of("minTotal"),
+                ParameterBinder.numberDefaults(invoice, Map.of()).stream().map(JRParameter::getName).toList());
+        assertEquals(List.of(), ParameterBinder.numberDefaults(invoice, Map.of("minTotal", BigDecimal.TEN)));
+        assertEquals(List.of(), ParameterBinder.numberDefaults(report, Map.of()), "no defaults");
+    }
+
+    @Test
+    void convertsANumberToTheDeclaredClass() {
+        assertEquals(new BigDecimal("0"), ParameterBinder.numberAs(BigDecimal.class, 0));
+        assertEquals(new BigDecimal("2.5"), ParameterBinder.numberAs(BigDecimal.class, 2.5d));
+        assertEquals(7L, ParameterBinder.numberAs(Long.class, 7));
+        assertEquals(7, ParameterBinder.numberAs(Integer.class, new BigDecimal("7")));
+        Object half = 1.5d;
+        assertSame(half, ParameterBinder.numberAs(Integer.class, half), "does not fit");
+        Object fits = BigDecimal.ONE;
+        assertSame(fits, ParameterBinder.numberAs(BigDecimal.class, fits));
+        Object text = "0";
+        assertSame(text, ParameterBinder.numberAs(BigDecimal.class, text));
+        assertSame(half, ParameterBinder.numberAs(String.class, half));
+        assertNull(ParameterBinder.numberAs(BigDecimal.class, null));
     }
 
     @Test

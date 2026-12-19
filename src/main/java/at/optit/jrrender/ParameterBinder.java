@@ -66,6 +66,41 @@ final class ParameterBinder {
         return values;
     }
 
+    /**
+     * The parameters a request left out whose default is a number of a declared class:
+     * JasperReports Server converts such a default to that class before the fill (its
+     * input controls do), and {@link #numberAs} does the same here.
+     */
+    static List<JRParameter> numberDefaults(JasperReport report, Map<String, Object> values) {
+        List<JRParameter> found = new ArrayList<>();
+        for (JRParameter parameter : report.getParameters()) {
+            Class<?> type = parameter.getValueClass();
+            if (!parameter.isSystemDefined() && parameter.getDefaultValueExpression() != null
+                    && Number.class.isAssignableFrom(type) && type != Number.class
+                    && !values.containsKey(parameter.getName())) {
+                found.add(parameter);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * A number of another class than {@code type}, converted through its text the way
+     * a query string value is: the Groovy default {@code 0}, an Integer, for a
+     * BigDecimal parameter, say. Anything else, and a number that does not fit
+     * ({@code 1.5} for an Integer), comes back unchanged.
+     */
+    static Object numberAs(Class<?> type, Object value) {
+        if (!(value instanceof Number) || type.isInstance(value) || !Number.class.isAssignableFrom(type)) {
+            return value;
+        }
+        try {
+            return single(type, value.toString());
+        } catch (IllegalArgumentException e) {
+            return value;
+        }
+    }
+
     private static Object convert(JRParameter parameter, List<String> raw) {
         Class<?> type = parameter.getValueClass();
         if (Collection.class.isAssignableFrom(type)) {

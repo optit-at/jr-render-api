@@ -17,12 +17,14 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import net.sf.jasperreports.engine.JRException;
+import net.sf.jasperreports.engine.JRParameter;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.JasperReportsContext;
 import net.sf.jasperreports.engine.export.HtmlExporter;
 import net.sf.jasperreports.engine.export.JRPdfExporter;
+import net.sf.jasperreports.engine.fill.JRParameterDefaultValuesEvaluator;
 import net.sf.jasperreports.export.SimpleExporterInput;
 import net.sf.jasperreports.export.SimpleHtmlExporterOutput;
 import net.sf.jasperreports.export.SimpleHtmlReportConfiguration;
@@ -65,7 +67,7 @@ final class Renderer {
         try {
             long started = System.nanoTime();
             JasperReportsContext context = contextFor(unit);
-            JasperPrint print = fill(unit, report, parameters, context);
+            JasperPrint print = fill(unit, report, withNumberDefaults(unit, report, parameters, context), context);
             long filled = System.nanoTime();
             byte[] body = export(print, format, context);
             long exported = System.nanoTime();
@@ -141,6 +143,39 @@ final class Renderer {
 
     private JasperReportsContext contextFor(ReportStore.Unit unit) {
         return new UnitContext(baseContext, store, unit);
+    }
+
+    /**
+     * JasperReports Server gives every parameter a request leaves out its default value,
+     * converted to the parameter's class; JasperReports alone keeps whatever the
+     * expression returns. In Groovy the default {@code 0} of a BigDecimal parameter is
+     * an Integer, and the report's query fails on it. So number defaults are evaluated
+     * here first and converted as the server converts them. If that evaluation fails,
+     * the fill evaluates the defaults again and reports what is wrong.
+     */
+    private static Map<String, Object> withNumberDefaults(ReportStore.Unit unit, JasperReport report,
+            Map<String, Object> parameters, JasperReportsContext context) {
+        List<JRParameter> pending = ParameterBinder.numberDefaults(report, parameters);
+        if (pending.isEmpty()) {
+            return parameters;
+        }
+        Map<String, Object> defaults;
+        try {
+            defaults = JRParameterDefaultValuesEvaluator.evaluateParameterDefaultValues(context, report,
+                    new HashMap<>(parameters));
+        } catch (JRException | RuntimeException e) {
+            LOG.log(Level.FINE, "the defaults of " + unit.path() + " are left to the fill", e);
+            return parameters;
+        }
+        Map<String, Object> values = new HashMap<>(parameters);
+        for (JRParameter parameter : pending) {
+            Object value = defaults.get(parameter.getName());
+            Object converted = ParameterBinder.numberAs(parameter.getValueClass(), value);
+            if (converted != value) {
+                values.put(parameter.getName(), converted);
+            }
+        }
+        return values;
     }
 
     private JasperPrint fill(ReportStore.Unit unit, JasperReport report, Map<String, Object> parameters,
