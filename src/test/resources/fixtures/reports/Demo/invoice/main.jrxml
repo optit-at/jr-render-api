@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture: a Groovy report with a query, a local subreport, a shared
+     subreport that loads a resource of this unit, and both barcode libraries. -->
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="invoice" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" language="groovy">
+	<parameter name="invoiceId" class="java.lang.Integer"/>
+	<queryString>
+		<![CDATA[SELECT id, customer, total FROM invoice WHERE id = $P{invoiceId}]]>
+	</queryString>
+	<field name="ID" class="java.lang.Integer"/>
+	<field name="CUSTOMER" class="java.lang.String"/>
+	<field name="TOTAL" class="java.math.BigDecimal"/>
+	<detail>
+		<band height="160">
+			<textField>
+				<reportElement x="0" y="0" width="555" height="20"/>
+				<textFieldExpression><![CDATA["Invoice " + $F{ID} + " for " + $F{CUSTOMER}?.toUpperCase()]]></textFieldExpression>
+			</textField>
+			<subreport>
+				<reportElement x="0" y="25" width="555" height="20"/>
+				<subreportParameter name="invoiceId">
+					<subreportParameterExpression><![CDATA[$F{ID}]]></subreportParameterExpression>
+				</subreportParameter>
+				<connectionExpression><![CDATA[$P{REPORT_CONNECTION}]]></connectionExpression>
+				<subreportExpression><![CDATA["repo:lines.jrxml"]]></subreportExpression>
+			</subreport>
+			<textField pattern="#,##0.00">
+				<reportElement x="0" y="50" width="555" height="20"/>
+				<textFieldExpression><![CDATA[$F{TOTAL}]]></textFieldExpression>
+			</textField>
+			<componentElement>
+				<reportElement x="0" y="75" width="200" height="40"/>
+				<jr:barbecue xmlns:jr="http://jasperreports.sourceforge.net/jasperreports/components" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports/components http://jasperreports.sourceforge.net/xsd/components.xsd" type="Code128" drawText="false" checksumRequired="false">
+					<jr:codeExpression><![CDATA["INV" + $F{ID}]]></jr:codeExpression>
+				</jr:barbecue>
+			</componentElement>
+			<componentElement>
+				<reportElement x="250" y="75" width="200" height="40"/>
+				<jr:Code39 xmlns:jr="http://jasperreports.sourceforge.net/jasperreports/components" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports/components http://jasperreports.sourceforge.net/xsd/components.xsd" textPosition="none">
+					<jr:codeExpression><![CDATA["INV" + $F{ID}]]></jr:codeExpression>
+				</jr:Code39>
+			</componentElement>
+			<subreport>
+				<reportElement x="0" y="125" width="555" height="30"/>
+				<dataSourceExpression><![CDATA[new net.sf.jasperreports.engine.JREmptyDataSource()]]></dataSourceExpression>
+				<subreportExpression><![CDATA["repo:/Demo/shared/footer.jrxml"]]></subreportExpression>
+			</subreport>
+		</band>
+	</detail>
+</jasperReport>

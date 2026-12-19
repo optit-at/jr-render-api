@@ -1,0 +1,93 @@
+package at.optit.jrrender;
+
+import java.io.File;
+import java.nio.file.Path;
+import java.util.Locale;
+
+import net.sf.jasperreports.engine.JasperReportsContext;
+import net.sf.jasperreports.repo.DefaultRepositoryService;
+import net.sf.jasperreports.repo.FileRepositoryService;
+import net.sf.jasperreports.repo.ReportResource;
+import net.sf.jasperreports.repo.RepositoryContext;
+import net.sf.jasperreports.repo.RepositoryService;
+import net.sf.jasperreports.repo.Resource;
+
+/**
+ * Resolves the resource locations of one fill (subreports, images, ...) against the
+ * report unit being rendered, as JasperReports Server does: a local name always
+ * means the top-level unit's file, also inside a shared subreport.
+ *
+ * <p>Subreports come compiled from the {@link ReportStore}; other resource types are
+ * read from the resolved file. A location that is not a file below the reports root
+ * is looked up on the classpath (the fonts of font extensions, for one) or fetched
+ * when it is an http(s) URL; it is never read as any other file.
+ */
+final class UnitRepositoryService implements RepositoryService {
+
+    private final ReportStore store;
+    private final ReportStore.Unit unit;
+    private final FileRepositoryService files;
+    private final DefaultRepositoryService webAndClasspath;
+
+    UnitRepositoryService(JasperReportsContext context, ReportStore store, ReportStore.Unit unit) {
+        this.store = store;
+        this.unit = unit;
+        // Only paths from ReportStore.resolve reach it, absolute and already confined to
+        // the reports root; resolving absolute paths is what it has to do with them.
+        this.files = new FileRepositoryService(context, "/", true);
+        this.webAndClasspath = new WebAndClasspathRepositoryService(context);
+    }
+
+    @Override
+    public Resource getResource(String uri) {
+        return null;
+    }
+
+    @Override
+    public <K extends Resource> K getResource(String uri, Class<K> resourceType) {
+        Path file = store.resolve(unit, uri);
+        if (file != null) {
+            if (resourceType == ReportResource.class) {
+                ReportResource resource = new ReportResource();
+                resource.setReport(store.report(file));
+                return resourceType.cast(resource);
+            }
+            return files.getResource(file.toString(), resourceType);
+        }
+        // Past this point only a classpath name (no scheme) or an http(s) URL; a
+        // file: URL, a jar: URL or an unresolved repo: location is not found.
+        if (uri == null || !(isWebUrl(uri) || uri.indexOf(':') < 0)) {
+            return null;
+        }
+        return webAndClasspath.getResource(uri, resourceType);
+    }
+
+    @Override
+    public void saveResource(String uri, Resource resource) {
+        throw new UnsupportedOperationException("the report repository is read-only");
+    }
+
+    private static boolean isWebUrl(String uri) {
+        String lower = uri.toLowerCase(Locale.ROOT);
+        return lower.startsWith("http://") || lower.startsWith("https://");
+    }
+
+    /**
+     * JasperReports' default repository without its file lookup: given a URL it
+     * fetches it, given a name it searches the classpath.
+     */
+    private static final class WebAndClasspathRepositoryService extends DefaultRepositoryService {
+
+        WebAndClasspathRepositoryService(JasperReportsContext context) {
+            super(context);
+        }
+
+        // Deprecated, but it is the file lookup DefaultRepositoryService.getInputStream
+        // calls in JasperReports 6.21; UnitRepositoryServiceTest pins that it stays off.
+        @Override
+        @SuppressWarnings("deprecation")
+        protected File resolveFile(RepositoryContext context, String uri) {
+            return null;
+        }
+    }
+}

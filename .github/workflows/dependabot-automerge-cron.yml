@@ -1,0 +1,24 @@
+name: Dependabot Auto-merge (Cron)
+
+'on':
+  schedule:
+    - cron: '49 0,8,16 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check-aged-prs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: cmiic/dependabot-automation/cron@e557bcdcc5b9ec76fe08e98320f4fbf16fe362a8 # v2.5.3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          # This job is the enforcer: it decides when auto-merge is enabled, so
+          # the value here is the one that actually gates the wait. Keep it in
+          # sync with the pull_request workflow.
+          quarantine-days: '1'
+          veto-operators: cmiic

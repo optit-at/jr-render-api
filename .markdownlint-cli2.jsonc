@@ -1,0 +1,7 @@
+{
+  "config": {
+    "extends": ".markdownlint.json"
+  },
+  "globs": ["**/*.md"],
+  "ignores": ["**/build/**", "**/.gradle/**", "local/**"]
+}
