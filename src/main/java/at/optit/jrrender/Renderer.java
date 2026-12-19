@@ -99,6 +99,12 @@ final class Renderer {
         }
     }
 
+    /**
+     * Takes no fill slot on purpose: once the budget is used up, the one report still
+     * rendering would otherwise hold a slot for as long as it hangs (with a single slot,
+     * the whole service). It runs without a database connection, so the pool is never
+     * oversubscribed.
+     */
     private void warmUpUntil(long deadline) {
         long start = System.nanoTime();
         int rendered = 0;

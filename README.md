@@ -38,7 +38,7 @@ A report unit is a folder that holds `main.jrxml`. Its path below the reports fo
       footer.jrxml        a subreport several units use
 ```
 
-Folder and unit names consist of letters, digits, `_` and `-`. Files and folders whose names start with a dot are ignored (rsync writes into such temporary files).
+Folder and unit names consist of letters, digits, `_` and `-`. Files and folders whose names start with a dot are ignored, as compile sources and as resources (rsync writes into such temporary files, and a git checkout has `.git`).
 
 Resource locations in a report resolve like this:
 
@@ -81,7 +81,7 @@ Every jrxml is compiled at startup. The folder is then polled: a changed file is
 | 500 | the report does not compile, or filling or exporting failed (details in the log) |
 | 503 | starting up, every fill slot is still busy after the queue timeout, or the database is unavailable; worth a retry |
 
-HTML embeds its images as data URIs. Every response carries an `X-Request-Id` (the caller's, if it sends a plain one), which the log line of the request repeats.
+HTML embeds its images as data URIs. Every response carries an `X-Request-Id` (the caller's, if it sends a plain one). The access log has one line per request with that id, refused requests included; `/health` is not logged.
 
 `GET /health` needs no credentials. It answers `503 {"status":"starting"}` until every report is compiled and warmed up, then `200 {"status":"ok","reports":<units>,"failed":<files that do not compile>}`.
 

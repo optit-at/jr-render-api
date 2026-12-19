@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IllformedLocaleException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,7 +43,11 @@ final class ParameterBinder {
         Map<String, Object> values = new HashMap<>();
         List<String> locale = query.get(USER_LOCALE);
         if (locale != null && !locale.isEmpty()) {
-            values.put(JRParameter.REPORT_LOCALE, locale(locale.get(0)));
+            try {
+                values.put(JRParameter.REPORT_LOCALE, locale(locale.get(0)));
+            } catch (IllegalArgumentException e) {
+                throw new HttpError(400, "userLocale: cannot read '" + locale.get(0) + "'");
+            }
         }
         List<String> zone = query.get(USER_TIMEZONE);
         if (zone != null && !zone.isEmpty()) {
@@ -63,19 +68,24 @@ final class ParameterBinder {
 
     private static Object convert(JRParameter parameter, List<String> raw) {
         Class<?> type = parameter.getValueClass();
-        try {
-            if (Collection.class.isAssignableFrom(type)) {
-                Class<?> element = parameter.getNestedType() == null ? String.class : parameter.getNestedType();
-                Collection<Object> converted = Set.class.isAssignableFrom(type) ? new HashSet<>() : new ArrayList<>();
-                for (String value : raw) {
-                    converted.add(single(element, value));
-                }
-                return converted;
+        if (Collection.class.isAssignableFrom(type)) {
+            Class<?> element = parameter.getNestedType() == null ? String.class : parameter.getNestedType();
+            Collection<Object> converted = Set.class.isAssignableFrom(type) ? new HashSet<>() : new ArrayList<>();
+            for (String value : raw) {
+                converted.add(convert(parameter, element, value));
             }
-            return single(type, raw.get(0));
+            return converted;
+        }
+        return convert(parameter, type, raw.get(0));
+    }
+
+    /** One value; the error names the value that does not fit, also inside a collection. */
+    private static Object convert(JRParameter parameter, Class<?> type, String value) {
+        try {
+            return single(type, value);
         } catch (IllegalArgumentException | DateTimeException e) {
-            throw new HttpError(400, "parameter " + parameter.getName() + ": cannot read '" + raw.get(0)
-                    + "' as " + type.getSimpleName());
+            throw new HttpError(400, "parameter " + parameter.getName() + ": cannot read '" + value + "' as "
+                    + type.getSimpleName());
         }
     }
 
@@ -144,14 +154,20 @@ final class ParameterBinder {
         return value.length() == 10 ? LocalDate.parse(value).atStartOfDay() : LocalDateTime.parse(value);
     }
 
-    /** {@code de}, {@code de_AT} or {@code de-AT}. */
+    /**
+     * {@code de}, {@code de_AT} or {@code de-AT}, read strictly: a tag that is not
+     * well-formed is refused rather than cut short at its first bad part.
+     */
     private static Locale locale(String value) {
-        String tag = value.trim().replace('_', '-');
-        Locale locale = Locale.forLanguageTag(tag);
-        if (locale.getLanguage().isEmpty()) {
-            throw new HttpError(400, "userLocale: cannot read '" + value + "'");
+        try {
+            Locale locale = new Locale.Builder().setLanguageTag(value.trim().replace('_', '-')).build();
+            if (!locale.getLanguage().isEmpty()) {
+                return locale;
+            }
+        } catch (IllformedLocaleException e) {
+            // Refused below.
         }
-        return locale;
+        throw new IllegalArgumentException("not a locale");
     }
 
     /**

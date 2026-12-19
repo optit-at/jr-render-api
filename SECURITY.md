@@ -49,7 +49,7 @@ Also in scope: an access log that records parameter values, and an accident in n
 
 - Basic authentication on every report request; the credentials are compared as SHA-256 digests in constant time.
 - A request path consists only of segments of letters, digits, `_` and `-`, so it cannot leave the reports folder. A resource location in a report, whatever a parameter puts into it, is a file below the reports folder, a classpath resource or an http(s) URL: never another file, a `file:` URL or a path relative to the working directory.
-- Error answers are short fixed texts; details go to the log. The access log has one line per request with the path but no query string and no parameter values.
+- Error answers are short fixed texts; details go to the log. The access log has one line per request, refused ones included, with the path but no query string and no parameter values.
 - A semaphore limits concurrent fills; a request that cannot get a slot within the queue timeout gets 503. The HTTP server drops a client that takes more than 30 seconds to send its request.
 - The image runs as a non-root user and works with a read-only root file system and read-only mounts.
 - Dependencies, base images and actions are pinned by version or digest and updated by Dependabot.

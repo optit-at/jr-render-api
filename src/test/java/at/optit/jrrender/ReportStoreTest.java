@@ -81,6 +81,33 @@ class ReportStoreTest {
     }
 
     @Test
+    void neverResolvesHiddenFiles() throws IOException {
+        Files.createDirectories(root.resolve(".git"));
+        Files.writeString(root.resolve(".git/config"), "secret");
+        Files.createDirectories(root.resolve("Demo/invoice/.cache"));
+        Files.copy(root.resolve("Demo/invoice/logo"), root.resolve("Demo/invoice/.cache/logo"));
+        Files.copy(root.resolve("Demo/invoice/lines.jrxml"), root.resolve("Demo/invoice/.lines.jrxml.Ab12Cd"));
+        store.loadAll();
+        ReportStore.Unit invoice = store.unit("Demo/invoice").orElseThrow();
+        assertNull(store.resolve(invoice, "repo:/.git/config"));
+        assertNull(store.resolve(invoice, "repo:.cache/logo"));
+        assertNull(store.resolve(invoice, "repo:.lines.jrxml.Ab12Cd"));
+    }
+
+    @Test
+    void keepsItsReportsWhileTheFolderIsGone() throws IOException {
+        store.loadAll();
+        Path away = temp.resolve("away");
+        Files.move(root, away);
+        store.reload();
+        store.reload();
+        assertEquals(5, store.unitCount(), "a folder that went away is not an empty one");
+        Files.move(away, root);
+        store.reload();
+        assertEquals(5, store.unitCount());
+    }
+
+    @Test
     void recompilesAFileOnceItStaysUnchangedForOnePoll() throws IOException {
         store.loadAll();
         ReportStore.Unit plain = store.unit("Demo/plain").orElseThrow();

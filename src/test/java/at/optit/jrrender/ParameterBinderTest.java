@@ -78,9 +78,17 @@ class ParameterBinderTest {
         assertBadRequest("count", "abc", "parameter count: cannot read 'abc' as Integer");
         assertBadRequest("flag", "yes", "parameter flag: cannot read 'yes' as Boolean");
         assertBadRequest("day", "19.12.2026", "parameter day: cannot read '19.12.2026' as Date");
-        assertBadRequest("ids", "x", "parameter ids: cannot read 'x' as Collection");
+        assertBadRequest("ids", "x", "parameter ids: cannot read 'x' as Integer");
         assertBadRequest("userLocale", "!!", "userLocale: cannot read '!!'");
+        assertBadRequest("userLocale", "de_!!", "userLocale: cannot read 'de_!!'");
         assertBadRequest("userTimezone", "Mars/Base", "userTimezone: unknown time zone 'Mars/Base'");
+    }
+
+    @Test
+    void namesTheValueThatDoesNotFitInsideACollection() {
+        HttpError error = assertThrows(HttpError.class,
+                () -> ParameterBinder.bind(report, Map.of("ids", List.of("1", "bad", "3"))));
+        assertEquals("parameter ids: cannot read 'bad' as Integer", error.getMessage());
     }
 
     private static void assertBadRequest(String name, String value, String message) {

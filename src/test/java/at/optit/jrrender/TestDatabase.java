@@ -4,12 +4,16 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.concurrent.Semaphore;
 
 /** An in-memory H2 database in Oracle mode with the tables the fixtures query. */
 public final class TestDatabase {
 
     static final String USER = "sa";
     static final String PASSWORD = "test";
+
+    /** A permit for every SLEEP_MS call that has started. */
+    static final Semaphore SLEEPING = new Semaphore(0);
 
     private TestDatabase() {
     }
@@ -31,6 +35,7 @@ public final class TestDatabase {
 
     /** Backs the SLEEP_MS alias. */
     public static int sleep(int millis) throws InterruptedException {
+        SLEEPING.release();
         Thread.sleep(millis);
         return millis;
     }

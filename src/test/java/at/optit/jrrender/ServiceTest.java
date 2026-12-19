@@ -18,6 +18,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSName;
@@ -81,6 +82,7 @@ class ServiceTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
         assertEquals("{\"status\":\"ok\",\"reports\":5,\"failed\":1}\n", response.body());
+        assertTrue(response.headers().firstValue("X-Request-Id").isPresent());
         assertEquals(404, client.send(HttpRequest.newBuilder(URI.create(base + "/healthz")).build(),
                 HttpResponse.BodyHandlers.discarding()).statusCode());
     }
@@ -136,6 +138,7 @@ class ServiceTest {
                 HttpResponse.BodyHandlers.ofByteArray());
         assertEquals(401, missing.statusCode());
         assertTrue(missing.headers().firstValue("WWW-Authenticate").orElseThrow().startsWith("Basic"));
+        assertTrue(missing.headers().firstValue("X-Request-Id").isPresent(), "an id also for a refused request");
         assertEquals(401, get("Demo/plain.pdf", USER, "wrong").statusCode());
         assertEquals(401, get("Demo/plain.pdf", "other", PASSWORD).statusCode());
     }
@@ -156,6 +159,41 @@ class ServiceTest {
         assertEquals("GET", post.headers().firstValue("Allow").orElseThrow());
         assertEquals(404, client.send(HttpRequest.newBuilder(URI.create(base + "/jasperserver/")).build(),
                 HttpResponse.BodyHandlers.discarding()).statusCode());
+    }
+
+    @Test
+    void logsEachRequestWithItsOwnDetailsAndNoParameterValues() throws Exception {
+        List<String> lines = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.logging.Logger logger = java.util.logging.Logger.getLogger(HttpApi.class.getName());
+        java.util.logging.Handler capture = new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord logRecord) {
+                lines.add(new java.util.logging.SimpleFormatter().formatMessage(logRecord));
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        logger.addHandler(capture);
+        try {
+            assertEquals(200, get("Demo/params.pdf?name=private-value", USER, PASSWORD).statusCode());
+            assertEquals(404, get("Demo/nothing.pdf", USER, PASSWORD).statusCode());
+            assertEquals(401, get("Demo/plain.pdf", USER, "wrong").statusCode());
+        } finally {
+            logger.removeHandler(capture);
+        }
+        String rendered = lines.stream().filter(l -> l.contains("params.pdf")).findFirst().orElseThrow();
+        String missing = lines.stream().filter(l -> l.contains("nothing.pdf")).findFirst().orElseThrow();
+        String refused = lines.stream().filter(l -> l.contains("plain.pdf")).findFirst().orElseThrow();
+        assertTrue(rendered.contains(" 200 pages=1 "), rendered);
+        assertTrue(missing.contains(" 404 total="), "no details of another request: " + missing);
+        assertTrue(refused.contains(" 401 total="), refused);
+        assertTrue(lines.stream().noneMatch(l -> l.contains("private-value")), String.join("\n", lines));
     }
 
     @Test
@@ -181,20 +219,12 @@ class ServiceTest {
 
     @Test
     void answersBusyWhenEveryFillSlotIsTaken() throws Exception {
-        CompletableFuture<HttpResponse<byte[]>> slow = client.sendAsync(request("Demo/slow.pdf?ms=3000").build(),
+        TestDatabase.SLEEPING.drainPermits();
+        CompletableFuture<HttpResponse<byte[]>> slow = client.sendAsync(request("Demo/slow.pdf?ms=2000").build(),
                 HttpResponse.BodyHandlers.ofByteArray());
-        HttpResponse<byte[]> busy = null;
-        long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
-        while (System.nanoTime() < deadline && !slow.isDone()) {
-            HttpResponse<byte[]> response = get("Demo/slow.pdf?ms=0", USER, PASSWORD);
-            if (response.statusCode() == 503) {
-                busy = response;
-                break;
-            }
-            Thread.sleep(50);
-        }
-        assertTrue(busy != null, "no 503 while the only fill slot was taken");
-        assertError(503, "busy, try again later", busy);
+        // Its query runs, so it holds the only fill slot.
+        assertTrue(TestDatabase.SLEEPING.tryAcquire(10, TimeUnit.SECONDS), "the slow fill did not start");
+        assertError(503, "busy, try again later", get("Demo/slow.pdf?ms=0", USER, PASSWORD));
         assertEquals(200, slow.get().statusCode());
     }
 

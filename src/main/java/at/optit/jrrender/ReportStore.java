@@ -127,6 +127,11 @@ final class ReportStore implements AutoCloseable {
 
     /** One poll: compile files that changed and then stayed unchanged for one interval. */
     synchronized void reload() {
+        if (!Files.isDirectory(root)) {
+            // A mount that went away is not a folder that was emptied.
+            LOG.warning(() -> "reports folder " + root + " is not available; keeping the reports loaded");
+            return;
+        }
         Map<Path, Stamp> files = scanSources();
         for (Map.Entry<Path, Stamp> file : files.entrySet()) {
             Path path = file.getKey();
@@ -236,7 +241,7 @@ final class ReportStore implements AutoCloseable {
             candidate = unit.dir().resolve(name);
         }
         candidate = candidate.normalize();
-        if (!candidate.startsWith(root)) {
+        if (!candidate.startsWith(root) || isHidden(candidate)) {
             return null;
         }
         String fileName = candidate.getFileName() == null ? "" : candidate.getFileName().toString();
@@ -307,7 +312,10 @@ final class ReportStore implements AutoCloseable {
         return files;
     }
 
-    /** rsync writes into hidden temporary files; Studio and editors leave hidden folders. */
+    /**
+     * rsync writes into hidden temporary files; Studio, editors and git leave hidden
+     * folders. They are neither scanned nor resolved.
+     */
     private boolean isHidden(Path path) {
         for (Path part : root.relativize(path)) {
             if (part.toString().startsWith(".")) {

@@ -16,11 +16,14 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 
 import com.sun.net.httpserver.BasicAuthenticator;
+import com.sun.net.httpserver.Filter;
+import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -34,7 +37,13 @@ final class HttpApi implements AutoCloseable {
     private static final Logger LOG = Logger.getLogger(HttpApi.class.getName());
     private static final Pattern REQUEST_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
     private static final String REQUEST_ID_HEADER = "X-Request-Id";
-    private static final Duration STOP_GRACE = Duration.ofSeconds(20);
+    // Handed from the handler to the access log of its request. Not an exchange
+    // attribute: the JDK keeps those per context, shared by concurrent requests. The
+    // filter and the handler of a request run on the same thread.
+    private static final ThreadLocal<Renderer.Rendered> RENDERED = new ThreadLocal<>();
+    // Both together stay below podman's default stop timeout of 10 seconds.
+    private static final Duration STOP_GRACE = Duration.ofSeconds(8);
+    private static final Duration TERMINATION_WAIT = Duration.ofSeconds(1);
 
     private final ReportStore store;
     private final Renderer renderer;
@@ -48,10 +57,12 @@ final class HttpApi implements AutoCloseable {
         this.server = HttpServer.create(new InetSocketAddress(config.bindAddress(), config.port()), 0);
         this.executor = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(executor);
-        server.createContext("/", this::notFound);
-        server.createContext("/health", this::health);
-        server.createContext(ReportPath.PREFIX, this::report)
-                .setAuthenticator(new Credentials(config.authUser(), config.authPassword()));
+        server.createContext("/", this::notFound).getFilters().add(new Access(true));
+        // The health check runs every few seconds: an id, but no log line.
+        server.createContext("/health", this::health).getFilters().add(new Access(false));
+        HttpContext reports = server.createContext(ReportPath.PREFIX, this::report);
+        reports.getFilters().add(new Access(true));
+        reports.setAuthenticator(new Credentials(config.authUser(), config.authPassword()));
     }
 
     void start() {
@@ -71,7 +82,16 @@ final class HttpApi implements AutoCloseable {
     public void close() {
         ready = false;
         server.stop((int) STOP_GRACE.toSeconds());
-        executor.close();
+        // A request stuck in a query or a fetch must not hold the shutdown, which still
+        // has the connection pool to close.
+        executor.shutdownNow();
+        try {
+            if (!executor.awaitTermination(TERMINATION_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                LOG.warning("requests still running at shutdown are abandoned");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void notFound(HttpExchange exchange) throws IOException {
@@ -99,35 +119,27 @@ final class HttpApi implements AutoCloseable {
     }
 
     private void report(HttpExchange exchange) throws IOException {
-        long start = System.nanoTime();
-        String requestId = requestId(exchange);
-        exchange.getResponseHeaders().set(REQUEST_ID_HEADER, requestId);
+        String requestId = exchange.getResponseHeaders().getFirst(REQUEST_ID_HEADER);
         String path = exchange.getRequestURI().getRawPath();
-        int status = 500;
-        Renderer.Rendered rendered = null;
         try (exchange) {
             try {
-                rendered = handle(exchange, path);
-                status = 200;
+                Renderer.Rendered rendered = handle(exchange, path);
+                RENDERED.set(rendered);
                 exchange.getResponseHeaders().set("Content-Disposition",
                         "attachment; filename=\"" + fileName(path) + "\"");
-                send(exchange, status, rendered.contentType(), rendered.body());
+                send(exchange, 200, rendered.contentType(), rendered.body());
             } catch (HttpError e) {
-                status = e.status();
-                if (status >= 500 && e.getCause() != null) {
+                if (e.status() >= 500 && e.getCause() != null) {
                     LOG.log(Level.WARNING, "[" + requestId + "] " + path + ": " + e.getMessage(), e.getCause());
                 }
-                if (status == 405) {
+                if (e.status() == 405) {
                     exchange.getResponseHeaders().set("Allow", "GET");
                 }
-                sendText(exchange, status, e.getMessage());
+                sendText(exchange, e.status(), e.getMessage());
             } catch (RuntimeException e) {
-                status = 500;
                 LOG.log(Level.SEVERE, "[" + requestId + "] " + path + ": unexpected failure", e);
-                sendText(exchange, status, "internal error");
+                sendText(exchange, 500, "internal error");
             }
-        } finally {
-            log(requestId, exchange.getRequestMethod(), path, status, rendered, start);
         }
     }
 
@@ -199,7 +211,7 @@ final class HttpApi implements AutoCloseable {
         }
     }
 
-    /** One line per report request. Parameter values stay out: they can carry personal data. */
+    /** One line per request. Parameter values stay out: they can carry personal data. */
     private static void log(String requestId, String method, String path, int status, Renderer.Rendered rendered,
             long start) {
         long total = (System.nanoTime() - start) / 1_000_000;
@@ -210,6 +222,43 @@ final class HttpApi implements AutoCloseable {
                 .orElse("");
         LOG.info(() -> String.format("[%s] %s %s %d%s total=%dms", requestId, method, safePath, status, details,
                 total));
+    }
+
+    /**
+     * Gives every request an id (the caller's, if it sends a plain one) and, unless
+     * turned off, its access log line. It runs before authentication, so a refused
+     * request gets both too.
+     */
+    private static final class Access extends Filter {
+
+        private final boolean log;
+
+        Access(boolean log) {
+            this.log = log;
+        }
+
+        @Override
+        public String description() {
+            return "request id and access log";
+        }
+
+        @Override
+        public void doFilter(HttpExchange exchange, Chain chain) throws IOException {
+            long start = System.nanoTime();
+            String requestId = requestId(exchange);
+            exchange.getResponseHeaders().set(REQUEST_ID_HEADER, requestId);
+            RENDERED.remove();
+            try {
+                chain.doFilter(exchange);
+            } finally {
+                Renderer.Rendered rendered = RENDERED.get();
+                RENDERED.remove();
+                if (log) {
+                    HttpApi.log(requestId, exchange.getRequestMethod(), exchange.getRequestURI().getRawPath(),
+                            exchange.getResponseCode(), rendered, start);
+                }
+            }
+        }
     }
 
     /** One user and password per instance, compared in constant time. */
