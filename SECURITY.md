@@ -1,0 +1,54 @@
+# Security
+
+## Reporting a vulnerability
+
+Report it privately on GitHub: **Security → Report a vulnerability** in this repository. Please do not open a public issue for it.
+
+Only the latest release is supported; fixes ship as a new release.
+
+## Threat model
+
+The service runs in a private network next to the application that calls it, one instance per customer. It renders reports from a mounted folder with the data of one database user and returns the documents to callers that hold the instance's credentials.
+
+### Trusted
+
+- **The operator**: whoever runs the host and the container, sets the environment (credentials, database URL, JasperReports properties) and controls the mounted folders.
+- **Report authors.** A report is code. Its expressions run as Java or Groovy inside the service with the service's rights, and its queries run with the database user's rights. Whoever can write to the reports folder can run code in the service, as in JasperReports Server and Jaspersoft Studio. The protection is who may write there, not a sandbox.
+- **Jars in `/fonts`**: they are on the classpath, so they are code too.
+- **The database** and its administrators.
+
+### In scope
+
+Network callers, with or without credentials, who try to:
+
+- get a report, or anything but `/health`, without valid credentials;
+- read, name or load a file outside the reports folder through the URL or through parameter values;
+- make the service do more work than its limits allow (`JR_MAX_CONCURRENT_FILLS`, `JR_QUEUE_TIMEOUT_SECONDS`, the request read timeout), or stop it from answering others;
+- learn internals from a response: stack traces, file paths, SQL, credentials or configuration.
+
+Also in scope: logs that record parameter values, and an accident in normal operation that weakens any of the above (a missing setting that leaves the service open, say).
+
+### Out of scope
+
+- A malicious or careless report, font or jar in the mounted folders, including a report that does something harmful with the parameter values it is given (see `$P!{}` below).
+- An operator who changes the image, the environment, the mounted files or the host.
+- Transport security. The service speaks plain HTTP and is meant for loopback or a private network; put a TLS proxy in front of it where the network is not trusted.
+- Guessing the password. There is no rate limit; use a long random password.
+- Load from a caller with valid credentials that stays within the limits, such as asking for large reports again and again.
+- A vulnerability in the JasperReports Library that only a hostile report can reach. One that a request can reach is in scope.
+
+### Accepted risks
+
+- **One shared user and password per instance.** Anyone who has them can render every report of that instance with any parameter values. Separate customers run separate instances.
+- **`$P!{param}` in a report query** puts the value into the SQL text unchanged. A report that does this with a `String` parameter takes SQL from its callers. Parameters of other types are converted before they reach the report and cannot carry SQL. Review such reports, and prefer `$P{}`, which binds the value.
+- **`/health` needs no credentials.** It shows the number of report units and of files that do not compile, never their names.
+- **A 400 answer repeats the parameter value** that did not fit, to the caller who sent it, as `text/plain`.
+
+### What the service does about the in-scope threats
+
+- Basic authentication on every report request; the credentials are compared as SHA-256 digests in constant time.
+- A request path consists only of segments of letters, digits, `_` and `-`, so it cannot leave the reports folder. Resource locations from reports are resolved below the reports folder or not at all.
+- Error answers are short fixed texts; details go to the log. The log has one line per request with the path but no query string and no parameter values.
+- A semaphore limits concurrent fills; a request that cannot get a slot within the queue timeout gets 503. The HTTP server drops a client that takes more than 30 seconds to send its request.
+- The image runs as a non-root user and works with a read-only root file system and read-only mounts.
+- Dependencies, base images and actions are pinned by version or digest and updated by Dependabot.
