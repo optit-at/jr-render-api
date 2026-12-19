@@ -6,7 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Date;
@@ -15,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 
+import net.sf.jasperreports.engine.DefaultJasperReportsContext;
 import net.sf.jasperreports.engine.JRParameter;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperReport;
@@ -24,11 +29,33 @@ import org.junit.jupiter.api.Test;
 
 class ParameterBinderTest {
 
+    /**
+     * Synthetic: number defaults that Groovy returns as Integers, one computed from a
+     * random default and one from the connection.
+     */
+    private static final String DEFAULTS = """
+            <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="defaults"
+                    language="groovy" whenNoDataType="AllSectionsNoDetail">
+              <parameter name="seed" class="java.lang.String">
+                <defaultValueExpression><![CDATA[java.util.UUID.randomUUID().toString()]]></defaultValueExpression>
+              </parameter>
+              <parameter name="hash" class="java.lang.Long">
+                <defaultValueExpression><![CDATA[$P{seed}.hashCode()]]></defaultValueExpression>
+              </parameter>
+              <parameter name="connected" class="java.math.BigDecimal">
+                <defaultValueExpression><![CDATA[$P{REPORT_CONNECTION} == null ? 0 : 1]]></defaultValueExpression>
+              </parameter>
+            </jasperReport>
+            """;
+
     private static JasperReport report;
+    private static JasperReport defaults;
 
     @BeforeAll
     static void compile() throws Exception {
         report = JasperCompileManager.compileReport(Fixtures.source().resolve("Demo/params/main.jrxml").toString());
+        defaults = JasperCompileManager.compileReport(
+                new ByteArrayInputStream(DEFAULTS.getBytes(StandardCharsets.UTF_8)));
     }
 
     @Test
@@ -94,6 +121,36 @@ class ParameterBinderTest {
                 ParameterBinder.numberDefaults(invoice, Map.of()).stream().map(JRParameter::getName).toList());
         assertEquals(List.of(), ParameterBinder.numberDefaults(invoice, Map.of("minTotal", BigDecimal.TEN)));
         assertEquals(List.of(), ParameterBinder.numberDefaults(report, Map.of()), "no defaults");
+    }
+
+    @Test
+    void fillsInEveryDefaultOnceWhenANumberNeedsConverting() throws Exception {
+        Map<String, Object> values = ParameterBinder.withNumberDefaults(DefaultJasperReportsContext.getInstance(),
+                defaults, Map.of(), null);
+        String seed = (String) values.get("seed");
+        assertEquals((long) seed.hashCode(), values.get("hash"), "computed from the seed the fill gets");
+        assertEquals(BigDecimal.ZERO, values.get("connected"));
+    }
+
+    @Test
+    void evaluatesTheDefaultsWithTheFillsConnection() throws Exception {
+        try (Connection connection = DriverManager.getConnection(TestDatabase.create("binder"), TestDatabase.USER,
+                TestDatabase.PASSWORD)) {
+            Map<String, Object> values = ParameterBinder.withNumberDefaults(DefaultJasperReportsContext.getInstance(),
+                    defaults, Map.of(), connection);
+            assertEquals(BigDecimal.ONE, values.get("connected"));
+            assertFalse(values.containsKey(JRParameter.REPORT_CONNECTION), "the fill sets it");
+        }
+    }
+
+    @Test
+    void leavesTheDefaultsToTheFillWhenNoNumberNeedsConverting() throws Exception {
+        Map<String, Object> sent = Map.of("hash", 5L, "connected", BigDecimal.TEN);
+        assertSame(sent, ParameterBinder.withNumberDefaults(DefaultJasperReportsContext.getInstance(), defaults, sent,
+                null));
+        Map<String, Object> none = Map.of();
+        assertSame(none, ParameterBinder.withNumberDefaults(DefaultJasperReportsContext.getInstance(), report, none,
+                null));
     }
 
     @Test

@@ -2,6 +2,7 @@ package at.optit.jrrender;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.sql.Connection;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -18,8 +19,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 
+import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JRParameter;
 import net.sf.jasperreports.engine.JasperReport;
+import net.sf.jasperreports.engine.JasperReportsContext;
+import net.sf.jasperreports.engine.fill.JRParameterDefaultValuesEvaluator;
 
 /**
  * Turns the query string of a report request into report parameters, the way the
@@ -67,10 +71,47 @@ final class ParameterBinder {
     }
 
     /**
-     * The parameters a request left out whose default is a number of a declared class:
-     * JasperReports Server converts such a default to that class before the fill (its
-     * input controls do), and {@link #numberAs} does the same here.
+     * The values with the defaults JasperReports Server fills in. The server's input
+     * controls evaluate the default of every parameter a request leaves out and convert
+     * it to the parameter's class; JasperReports alone keeps whatever the expression
+     * returns, and in Groovy the default {@code 0} of a BigDecimal parameter is an
+     * Integer, which the report's query fails on.
+     *
+     * <p>So when a number default needs converting, every default is evaluated here, once,
+     * with the fill's connection, and the fill gets them all: a default computed from
+     * another one (a random or a time-based one, say) stays consistent with it. Otherwise
+     * the values come back as they are, and the fill evaluates the defaults itself.
      */
+    static Map<String, Object> withNumberDefaults(JasperReportsContext context, JasperReport report,
+            Map<String, Object> values, Connection connection) throws JRException {
+        List<JRParameter> numbers = numberDefaults(report, values);
+        if (numbers.isEmpty()) {
+            return values;
+        }
+        Map<String, Object> input = new HashMap<>(values);
+        if (connection != null) {
+            input.put(JRParameter.REPORT_CONNECTION, connection);
+        }
+        Map<String, Object> defaults = new HashMap<>(
+                JRParameterDefaultValuesEvaluator.evaluateParameterDefaultValues(context, report, input));
+        boolean converted = false;
+        for (JRParameter parameter : numbers) {
+            Object value = defaults.get(parameter.getName());
+            Object number = numberAs(parameter.getValueClass(), value);
+            if (number != value) {
+                defaults.put(parameter.getName(), number);
+                converted = true;
+            }
+        }
+        if (!converted) {
+            return values;
+        }
+        Map<String, Object> filled = new HashMap<>(values);
+        filled.putAll(defaults);
+        return filled;
+    }
+
+    /** The parameters a request left out that have a default and a declared number class. */
     static List<JRParameter> numberDefaults(JasperReport report, Map<String, Object> values) {
         List<JRParameter> found = new ArrayList<>();
         for (JRParameter parameter : report.getParameters()) {
