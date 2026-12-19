@@ -1,0 +1,70 @@
+# One instance per customer: jr-render-api@<name>.service, from a symlink
+# jr-render-api@<name>.container next to this file (deploy/README.md, Instances).
+# %i is that name: it picks the instance's environment file, its reports and its
+# fonts. The host address and port go into the instance's own drop-in.
+[Unit]
+Description=jr-render-api (%i)
+# Keep retrying a failed start until a release or a fixed environment repairs it.
+StartLimitIntervalSec=0
+
+[Container]
+# Follows the v0 line rather than a digest. A moving tag is safe here because
+# the host only accepts an image signed with this repository's cosign key
+# (deploy/policy.json): whoever repoints :v0 without that key gets the pull
+# refused. podman-auto-update pulls a new v0 nightly and restarts the instances.
+Image=ghcr.io/optit-at/jr-render-api:v0
+AutoUpdate=registry
+# Every start, a retry included, first takes a newer v0 from the registry, so a
+# fixed release repairs an instance that a bad one left down without waiting
+# for the next night. A pull that fails, or is refused, starts the local image.
+Pull=newer
+ContainerName=jr-render-api-%i
+# Keep the output of a failed container. Podman removes the container itself.
+LogDriver=journald
+
+# Credentials, database and everything else of README.md, Configuration. Not
+# JR_BIND_ADDRESS or JR_PORT: the service listens on 8080 inside the container,
+# which the health check below relies on.
+EnvironmentFile=/etc/jr-render-api/%i.env
+Volume=%h/jr-render-api/%i/reports:/reports:ro
+Volume=%h/jr-render-api/%i/fonts:/fonts:ro
+
+# The service keeps no state: it reads its reports and fonts, writes nothing
+# but its log to stdout, and runs as a non-root user.
+ReadOnly=true
+Tmpfs=/tmp
+NoNewPrivileges=true
+DropCapability=all
+# The JVM takes 75 % of this for its heap. Without a limit it would size itself
+# by the host's memory, once per instance. An instance's drop-in can set another
+# value: of two --memory flags, podman applies the last.
+PodmanArgs=--memory=2g
+# The service finishes the requests in flight for up to 9 seconds after SIGTERM.
+StopTimeout=15
+
+# /health answers 200 once every report is compiled and warmed up: compiling
+# takes as long as the reports need, the warm-up at most JR_WARMUP_BUDGET_SECONDS
+# (120 by default). The unit counts as started only then (Notify=healthy), and
+# a container that stops answering afterwards is killed and restarted. The start
+# period matches TimeoutStartSec, so a slow start is bounded by systemd's
+# timeout and never killed early by the health check; the first answer ends
+# it. curl comes with the base image; scripts/smoke-test.sh checks it is there.
+HealthCmd=["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+HealthInterval=15s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=10m
+HealthOnFailure=kill
+Notify=healthy
+
+[Service]
+Restart=always
+RestartSec=30
+# Covers the pull of a new release, compiling and warm-up. Keep it equal to
+# HealthStartPeriod.
+TimeoutStartSec=10m
+# The JVM exits with 143 on SIGTERM: that is a clean stop.
+SuccessExitStatus=143
+
+[Install]
+WantedBy=default.target

@@ -67,6 +67,10 @@ for _ in $(seq 1 120); do
   sleep 1
 done
 [ "$health" = '{"status":"ok","reports":2,"failed":0}' ] || fail "health: '$health'"
+# The quadlet's health check runs this inside the container, with the curl the
+# base image brings: a base image without it would keep every instance from
+# starting.
+"$engine" exec "$name" curl -fsS -o /dev/null http://127.0.0.1:8080/health || fail "health check inside the container"
 
 code="$(curl -sS -o /dev/null -w '%{http_code}' "$base/jasperserver/rest_v2/reports/Smoke/java.pdf")"
 [ "$code" = "401" ] || fail "expected 401 without credentials, got $code"

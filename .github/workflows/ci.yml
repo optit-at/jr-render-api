@@ -46,6 +46,21 @@ jobs:
       - name: Markdown
         if: ${{ !cancelled() }}
         run: npx --yes markdownlint-cli2@0.25.0
+      # The quadlet parses with the Quadlet of Podman 5.4, the version the
+      # publish workflow pulls the image with: the generator's dry run for user
+      # units, with one instance enabled the way deploy/README.md does it. A
+      # unit the generator rejects yields no service at all, which on a host
+      # only shows as an instance that is missing.
+      - name: Quadlet
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          units="$(mktemp -d)"
+          cp deploy/systemd/jr-render-api@.container "${units}/"
+          ln -s jr-render-api@.container "${units}/jr-render-api@ci.container"
+          docker run --rm -v "${units}:/units:ro" -e QUADLET_UNIT_DIRS=/units \
+            quay.io/podman/stable:v5.4@sha256:52536d900c9e7e7cc924bb737eb8c570eeaa3c50f6a3b0b563eb0ec9c48807e4 \
+            /usr/lib/systemd/system-generators/podman-system-generator --user --dryrun
 
   # Builds the image a release would publish and runs it the way a host does.
   image:

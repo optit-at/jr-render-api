@@ -10,7 +10,7 @@ Work and review inside this repository only. Do not read files outside it: not t
 - `docker build -f deploy/Containerfile -t jr-render-api:ci . && scripts/smoke-test.sh jr-render-api:ci` builds the image and runs it the way a host does.
 - `npx --yes markdownlint-cli2@0.25.0` checks the Markdown.
 
-CI runs all three on every pull request (jobs `Validate` and `Image`).
+CI runs all three on every pull request (jobs `Validate` and `Image`), and `Validate` also checks the quadlet in `deploy/systemd/` with Podman's generator. Releases and the host setup are in [deploy/README.md](deploy/README.md).
 
 ## Rules
 

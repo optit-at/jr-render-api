@@ -6,7 +6,7 @@ It answers the report URL of the JasperReports Server REST API, `GET /jasperserv
 
 ## Status
 
-In development: it renders reports from a folder, locally and in CI. No image is published yet, and it is not in production anywhere.
+In development: it renders reports from a folder, locally and in CI, and is not in production anywhere yet. A release publishes a signed image that hosts pick up on their own; [deploy/README.md](deploy/README.md) describes the releases and the host setup.
 
 ## Why
 
@@ -125,6 +125,10 @@ curl -u reports:change-me -o out.pdf 'http://127.0.0.1:8080/jasperserver/rest_v2
 ```
 
 The container runs as a non-root user with a read-only root file system, as on a host. It uses host networking, so a database tunnel on this machine is reachable.
+
+## Deploy it
+
+One container per customer on a Podman host, as a systemd service that follows the release line `v0` and accepts only images signed by this repository. [deploy/README.md](deploy/README.md) has the releases, the host setup and the per-customer instances.
 
 ## Development
 
