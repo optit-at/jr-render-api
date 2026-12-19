@@ -1,0 +1,65 @@
+version: 2
+
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: daily
+      time: "21:49"
+      timezone: UTC
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - gradle
+    groups:
+      gradle:
+        update-types:
+          - minor
+          - patch
+        patterns:
+          - "*"
+    ignore:
+      # JasperReports 7 reads a different jrxml format: reports would have to be
+      # converted with Jaspersoft Studio 7 first. 6.x is the line this service serves.
+      - dependency-name: "net.sf.jasperreports:*"
+        update-types: ["version-update:semver-major"]
+      # JasperReports 6 is built against OpenPDF 1.x (com.lowagie packages);
+      # OpenPDF 2 moved to org.openpdf.
+      - dependency-name: "com.github.librepdf:openpdf"
+        update-types: ["version-update:semver-major"]
+      # JasperReports 6.21 compiles Groovy expressions with Groovy 4.
+      - dependency-name: "org.apache.groovy:groovy"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: daily
+      time: "21:49"
+      timezone: UTC
+    open-pull-requests-limit: 2
+    labels:
+      - dependencies
+      - docker
+    ignore:
+      # Full version tags (21.0.13.1_2-jre-noble), so a JDK update arrives as a
+      # version bump. The Java feature release moves only by hand, together with
+      # options.release in build.gradle.kts.
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+      time: "21:49"
+      timezone: UTC
+    open-pull-requests-limit: 2
+    labels:
+      - dependencies
+      - github-actions
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
