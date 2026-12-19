@@ -77,10 +77,12 @@ final class ParameterBinder {
      * returns, and in Groovy the default {@code 0} of a BigDecimal parameter is an
      * Integer, which the report's query fails on.
      *
-     * <p>So when a number default needs converting, every default is evaluated here, once,
-     * with the fill's connection, and the fill gets them all: a default computed from
-     * another one (a random or a time-based one, say) stays consistent with it. Otherwise
-     * the values come back as they are, and the fill evaluates the defaults itself.
+     * <p>So when a request leaves out a parameter with a number default, every default is
+     * evaluated here, with the fill's connection, numbers are converted, and the fill gets
+     * them all. Each default is evaluated once: one with a side effect (a sequence value)
+     * does not run twice, and one computed from another (a random or a time-based one,
+     * say) stays consistent with it. Otherwise the values come back as they are, and the
+     * fill evaluates the defaults itself.
      */
     static Map<String, Object> withNumberDefaults(JasperReportsContext context, JasperReport report,
             Map<String, Object> values, Connection connection) throws JRException {
@@ -94,17 +96,8 @@ final class ParameterBinder {
         }
         Map<String, Object> defaults = new HashMap<>(
                 JRParameterDefaultValuesEvaluator.evaluateParameterDefaultValues(context, report, input));
-        boolean converted = false;
         for (JRParameter parameter : numbers) {
-            Object value = defaults.get(parameter.getName());
-            Object number = numberAs(parameter.getValueClass(), value);
-            if (number != value) {
-                defaults.put(parameter.getName(), number);
-                converted = true;
-            }
-        }
-        if (!converted) {
-            return values;
+            defaults.put(parameter.getName(), numberAs(parameter.getValueClass(), defaults.get(parameter.getName())));
         }
         Map<String, Object> filled = new HashMap<>(values);
         filled.putAll(defaults);

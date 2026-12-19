@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
@@ -31,7 +32,7 @@ class ParameterBinderTest {
 
     /**
      * Synthetic: number defaults that Groovy returns as Integers, one computed from a
-     * random default and one from the connection.
+     * random default and one from the connection, and one that already fits.
      */
     private static final String DEFAULTS = """
             <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="defaults"
@@ -44,6 +45,9 @@ class ParameterBinderTest {
               </parameter>
               <parameter name="connected" class="java.math.BigDecimal">
                 <defaultValueExpression><![CDATA[$P{REPORT_CONNECTION} == null ? 0 : 1]]></defaultValueExpression>
+              </parameter>
+              <parameter name="ratio" class="java.math.BigDecimal">
+                <defaultValueExpression><![CDATA[0.5]]></defaultValueExpression>
               </parameter>
             </jasperReport>
             """;
@@ -144,8 +148,17 @@ class ParameterBinderTest {
     }
 
     @Test
-    void leavesTheDefaultsToTheFillWhenNoNumberNeedsConverting() throws Exception {
-        Map<String, Object> sent = Map.of("hash", 5L, "connected", BigDecimal.TEN);
+    void passesTheEvaluatedDefaultsAlsoWhenTheNumbersFit() throws Exception {
+        Map<String, Object> values = ParameterBinder.withNumberDefaults(DefaultJasperReportsContext.getInstance(),
+                defaults, Map.of("hash", 5L, "connected", BigDecimal.TEN), null);
+        assertEquals(new BigDecimal("0.5"), values.get("ratio"));
+        assertEquals(5L, values.get("hash"), "as sent");
+        assertTrue(values.get("seed") instanceof String, "the fill does not evaluate it again");
+    }
+
+    @Test
+    void leavesTheDefaultsToTheFillWhenNoNumberDefaultIsLeftOut() throws Exception {
+        Map<String, Object> sent = Map.of("hash", 5L, "connected", BigDecimal.TEN, "ratio", BigDecimal.ONE);
         assertSame(sent, ParameterBinder.withNumberDefaults(DefaultJasperReportsContext.getInstance(), defaults, sent,
                 null));
         Map<String, Object> none = Map.of();
