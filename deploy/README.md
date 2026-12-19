@@ -30,7 +30,7 @@ Pick the next version from what changed since the last release: a patch for depe
 
 A moving tag is safe to deploy only because the host refuses every image that does not carry this repository's signature: whoever repoints `v0` without the key gets the pull refused, by hand or overnight.
 
-- [`cosign.pub`](cosign.pub) is the public half of the key. The private half and its password are the repository secrets `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`. The key was created once, with `cosign generate-key-pair github://optit-at/jr-render-api`, which stores both secrets in the repository.
+- [`cosign.pub`](cosign.pub) is the public half of the key. The private half and its password are the repository secrets `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`. The key was created once, with `cosign generate-key-pair github://optit-at/jr-render-api`, which stores both secrets in the repository, and the public half as `COSIGN_PUBLIC_KEY`, which nothing uses.
 - [`policy.json`](policy.json) requires the signature for this image and leaves every other image as it is. It names the key as `/etc/jr-render-api/cosign.pub`.
 - [`registries.d/ghcr.yaml`](registries.d/ghcr.yaml) tells Podman to fetch signatures from ghcr.io, where cosign stores them next to the image.
 
