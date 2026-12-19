@@ -104,7 +104,7 @@ The symlink makes the instance start at boot. The start returns once the instanc
 `podman-auto-update.timer`, which ships with Podman, runs nightly. For every instance whose `v0` has moved, it pulls the new image, checking its signature, and restarts the instance. An instance is down while it restarts, about as long as a start takes.
 
 - An instance counts as started only once its health check passes (`Notify=healthy`). One that does not come up healthy stays down, and the update service fails. [`no-rollback.conf`](systemd/podman-auto-update.service.d/no-rollback.conf) turns off Podman's automatic rollback, which would put the previous release back and report success.
-- An instance that does not start tries again every 30 seconds with the newest image, so a fixed release repairs it soon after it is published.
+- An instance that does not start tries again every 30 seconds, and every start first pulls a newer `v0` if there is one (`Pull=newer`), so a fixed release repairs it soon after it is published. A pull that fails starts the local image, so a registry outage does not keep an instance down.
 - An instance that stops answering its health check is killed and restarted.
 
 `podman auto-update --dry-run` shows what the next run would do, and `systemctl --user start podman-auto-update.service` runs it at once. The journal of `podman-auto-update.service` shows what the last runs did, and that of `jr-render-api@acme.service` the instance's log.

@@ -14,6 +14,10 @@ StartLimitIntervalSec=0
 # refused. podman-auto-update pulls a new v0 nightly and restarts the instances.
 Image=ghcr.io/optit-at/jr-render-api:v0
 AutoUpdate=registry
+# Every start, a retry included, first takes a newer v0 from the registry, so a
+# fixed release repairs an instance that a bad one left down without waiting
+# for the next night. A pull that fails, or is refused, starts the local image.
+Pull=newer
 ContainerName=jr-render-api-%i
 # Keep the output of a failed container. Podman removes the container itself.
 LogDriver=journald
@@ -53,8 +57,8 @@ Notify=healthy
 [Service]
 Restart=always
 RestartSec=30
-# Covers a start with compiling and warm-up; the first pull is done by hand.
-TimeoutStartSec=5m
+# Covers the pull of a new release, compiling and warm-up.
+TimeoutStartSec=10m
 # The JVM exits with 143 on SIGTERM: that is a clean stop.
 SuccessExitStatus=143
 
