@@ -17,6 +17,7 @@ CI runs all three on every pull request (jobs `Validate` and `Image`).
 - **No customer data.** No reports, report or folder names of a deployment, fonts that are not freely licensed, host names, IP addresses, ports, database names or credentials. Test fixtures are synthetic.
 - **JasperReports stays on 6.x**, because 7.x reads a different jrxml format. OpenPDF stays on 1.x and Groovy on 4.x with it.
 - **Callers switch from JasperReports Server by changing the base URL.** Keep the URL, the parameter handling (`userLocale`, `userTimezone`, repeated parameters for collections) and the `repo:` resolution compatible with the server.
-- **Error messages go to the caller**: no paths, SQL or stack traces in them. **Logs carry no parameter values.**
+- **Error messages go to the caller**: no paths, SQL or stack traces in them. **The access log carries no query string or parameter values.**
+- **Reports read files below the reports folder only** (`UnitContext`, `UnitRepositoryService`); other locations go to the classpath or, as http(s) URLs, to the network.
 - Few dependencies: the JDK's HTTP server and `java.util.logging`, no framework.
 - The threat model is [SECURITY.md](SECURITY.md). Report authors, the operator and jars in `/fonts` are trusted; findings that start from them are out of scope, and its accepted risks are accepted.

@@ -56,6 +56,10 @@ class ParameterBinderTest {
         assertEquals(TimeZone.getTimeZone("Europe/Vienna"),
                 ParameterBinder.bind(report, Map.of("userTimezone", List.of("Europe/Vienna")))
                         .get(JRParameter.REPORT_TIME_ZONE));
+        assertEquals(TimeZone.getTimeZone("EST"),
+                ParameterBinder.bind(report, Map.of("userTimezone", List.of("EST"))).get(JRParameter.REPORT_TIME_ZONE));
+        assertEquals(TimeZone.getTimeZone("GMT+01:00"),
+                ParameterBinder.bind(report, Map.of("userTimezone", List.of("+01:00"))).get(JRParameter.REPORT_TIME_ZONE));
     }
 
     @Test

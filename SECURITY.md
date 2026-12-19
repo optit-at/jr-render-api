@@ -26,7 +26,7 @@ Network callers, with or without credentials, who try to:
 - make the service do more work than its limits allow (`JR_MAX_CONCURRENT_FILLS`, `JR_QUEUE_TIMEOUT_SECONDS`, the request read timeout), or stop it from answering others;
 - learn internals from a response: stack traces, file paths, SQL, credentials or configuration.
 
-Also in scope: logs that record parameter values, and an accident in normal operation that weakens any of the above (a missing setting that leaves the service open, say).
+Also in scope: an access log that records parameter values, and an accident in normal operation that weakens any of the above (a missing setting that leaves the service open, say).
 
 ### Out of scope
 
@@ -43,12 +43,13 @@ Also in scope: logs that record parameter values, and an accident in normal oper
 - **`$P!{param}` in a report query** puts the value into the SQL text unchanged. A report that does this with a `String` parameter takes SQL from its callers. Parameters of other types are converted before they reach the report and cannot carry SQL. Review such reports, and prefer `$P{}`, which binds the value.
 - **`/health` needs no credentials.** It shows the number of report units and of files that do not compile, never their names.
 - **A 400 answer repeats the parameter value** that did not fit, to the caller who sent it, as `text/plain`.
+- **Error details in the log are JasperReports' own.** When a fill fails, the log gets the library's exception, which can quote a value the report used, such as a resource location it built from a parameter. That is what the operator needs to find the cause, and the log is the operator's.
 
 ### What the service does about the in-scope threats
 
 - Basic authentication on every report request; the credentials are compared as SHA-256 digests in constant time.
-- A request path consists only of segments of letters, digits, `_` and `-`, so it cannot leave the reports folder. Resource locations from reports are resolved below the reports folder or not at all.
-- Error answers are short fixed texts; details go to the log. The log has one line per request with the path but no query string and no parameter values.
+- A request path consists only of segments of letters, digits, `_` and `-`, so it cannot leave the reports folder. A resource location in a report, whatever a parameter puts into it, is a file below the reports folder, a classpath resource or an http(s) URL: never another file, a `file:` URL or a path relative to the working directory.
+- Error answers are short fixed texts; details go to the log. The access log has one line per request with the path but no query string and no parameter values.
 - A semaphore limits concurrent fills; a request that cannot get a slot within the queue timeout gets 503. The HTTP server drops a client that takes more than 30 seconds to send its request.
 - The image runs as a non-root user and works with a read-only root file system and read-only mounts.
 - Dependencies, base images and actions are pinned by version or digest and updated by Dependabot.

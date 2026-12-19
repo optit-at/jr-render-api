@@ -33,6 +33,7 @@ final class ParameterBinder {
 
     static final String USER_LOCALE = "userLocale";
     static final String USER_TIMEZONE = "userTimezone";
+    private static final Set<String> TIME_ZONE_IDS = Set.of(TimeZone.getAvailableIDs());
 
     private ParameterBinder() {
     }
@@ -153,9 +154,17 @@ final class ParameterBinder {
         return locale;
     }
 
+    /**
+     * Any id {@link TimeZone} knows, as the server takes it (legacy ones like
+     * {@code EST} included), or an offset {@link ZoneId} reads ({@code +01:00}).
+     */
     private static TimeZone timeZone(String value) {
+        String id = value.trim();
+        if (TIME_ZONE_IDS.contains(id)) {
+            return TimeZone.getTimeZone(id);
+        }
         try {
-            return TimeZone.getTimeZone(ZoneId.of(value.trim()));
+            return TimeZone.getTimeZone(ZoneId.of(id));
         } catch (DateTimeException e) {
             throw new HttpError(400, "userTimezone: unknown time zone '" + value + "'");
         }

@@ -20,7 +20,6 @@ import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.JasperReportsContext;
-import net.sf.jasperreports.engine.SimpleJasperReportsContext;
 import net.sf.jasperreports.engine.export.HtmlExporter;
 import net.sf.jasperreports.engine.export.JRPdfExporter;
 import net.sf.jasperreports.export.SimpleExporterInput;
@@ -28,7 +27,6 @@ import net.sf.jasperreports.export.SimpleHtmlExporterOutput;
 import net.sf.jasperreports.export.SimpleHtmlReportConfiguration;
 import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
 import net.sf.jasperreports.export.SimplePdfExporterConfiguration;
-import net.sf.jasperreports.repo.RepositoryService;
 
 /**
  * Fills and exports one report. At most {@code maxConcurrentFills} run at once;
@@ -118,11 +116,8 @@ final class Renderer {
         }
     }
 
-    /** The unit's repository goes first; the base context's services (classpath, URLs) follow it. */
     private JasperReportsContext contextFor(ReportStore.Unit unit) {
-        SimpleJasperReportsContext context = new SimpleJasperReportsContext(baseContext);
-        context.setExtensions(RepositoryService.class, List.of(new UnitRepositoryService(context, store, unit)));
-        return context;
+        return new UnitContext(baseContext, store, unit);
     }
 
     private JasperPrint fill(ReportStore.Unit unit, JasperReport report, Map<String, Object> parameters,

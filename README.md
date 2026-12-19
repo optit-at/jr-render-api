@@ -47,9 +47,10 @@ Resource locations in a report resolve like this:
 | `"repo:lines.jrxml"` or `"lines.jrxml"` | a file in the folder of the unit being rendered, also when a shared subreport asks |
 | `"repo:/Sales/shared/footer.jrxml"` | a path below the reports folder |
 | `"repo:lines.jasper"` | `lines.jrxml` beside it, if there is one (a Jaspersoft Studio project references compiled files) |
-| anything that is not a file below the reports folder | the next resolver: the classpath, then URLs |
+| a name that is not a file of the unit | the classpath (the fonts of font extensions, for one) |
+| `"http://…"`, `"https://…"` | fetched |
 
-A location never resolves outside the reports folder.
+No other file is ever read: not by an absolute path, a `file:` URL or a path relative to the working directory, whatever a report puts into the location.
 
 Every jrxml is compiled at startup. The folder is then polled: a changed file is compiled once it has stayed unchanged for one interval, so a file that is still being copied is never compiled half-written. A file that no longer compiles keeps serving its last good version, and the log says why. `.jasper` files are read as they are.
 
