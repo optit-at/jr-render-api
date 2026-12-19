@@ -53,3 +53,4 @@ Also in scope: an access log that records parameter values, and an accident in n
 - A semaphore limits concurrent fills; a request that cannot get a slot within the queue timeout gets 503. The HTTP server drops a client that takes more than 30 seconds to send its request.
 - The image runs as a non-root user and works with a read-only root file system and read-only mounts.
 - Dependencies, base images and actions are pinned by version or digest and updated by Dependabot.
+- Releases are signed with the repository's cosign key, and a host pulls only images that carry that signature ([deploy/README.md](deploy/README.md#signatures)). Only the repository owner can create a release tag, and the release is built only from a commit whose CI run on main passed.

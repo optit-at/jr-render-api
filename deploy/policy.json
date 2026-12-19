@@ -1,0 +1,14 @@
+{
+  "default": [{ "type": "insecureAcceptAnything" }],
+  "transports": {
+    "docker": {
+      "ghcr.io/optit-at/jr-render-api": [
+        {
+          "type": "sigstoreSigned",
+          "keyPath": "/etc/jr-render-api/cosign.pub",
+          "signedIdentity": { "type": "matchRepository" }
+        }
+      ]
+    }
+  }
+}
