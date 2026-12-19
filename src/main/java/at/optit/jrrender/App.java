@@ -68,9 +68,11 @@ final class App implements AutoCloseable {
     }
 
     /**
-     * The JasperReports settings of this instance. The defaults match what
-     * JasperReports Server does with the same reports: a font that is not installed
-     * falls back to the JVM's default instead of failing the report.
+     * The JasperReports settings of this instance: the library's own, except that a font
+     * that is not installed falls back to the JVM's default instead of failing the
+     * report, as on JasperReports Server. Settings that depend on how a deployment's
+     * reports were laid out, such as the server's text measuring, come from its
+     * {@code JR_JASPER_PROPERTIES} file, which can also override this one.
      */
     static JasperReportsContext baseContext(Config config) {
         SimpleJasperReportsContext context = new SimpleJasperReportsContext(DefaultJasperReportsContext.getInstance());

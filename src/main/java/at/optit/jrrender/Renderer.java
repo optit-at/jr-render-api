@@ -143,18 +143,33 @@ final class Renderer {
         return new UnitContext(baseContext, store, unit);
     }
 
+    /**
+     * {@link ParameterBinder#withNumberDefaults}. If evaluating the defaults fails, the
+     * fill evaluates them again and reports what is wrong.
+     */
+    private static Map<String, Object> withNumberDefaults(ReportStore.Unit unit, JasperReport report,
+            Map<String, Object> parameters, Connection connection, JasperReportsContext context) {
+        try {
+            return ParameterBinder.withNumberDefaults(context, report, parameters, connection);
+        } catch (JRException | RuntimeException e) {
+            LOG.log(Level.FINE, "the defaults of " + unit.path() + " are left to the fill", e);
+            return parameters;
+        }
+    }
+
     private JasperPrint fill(ReportStore.Unit unit, JasperReport report, Map<String, Object> parameters,
             JasperReportsContext context) {
         JasperFillManager filler = JasperFillManager.getInstance(context);
         if (database == null) {
             try {
-                return filler.fill(report, parameters);
+                return filler.fill(report, withNumberDefaults(unit, report, parameters, null, context));
             } catch (JRException | RuntimeException e) {
                 throw failure(unit, "fill", e);
             }
         }
         try (Connection connection = database.connection(unit.path())) {
-            return filler.fill(report, parameters, connection);
+            return filler.fill(report, withNumberDefaults(unit, report, parameters, connection, context),
+                    connection);
         } catch (SQLException e) {
             throw new HttpError(503, "database unavailable", e);
         } catch (JRException | RuntimeException e) {

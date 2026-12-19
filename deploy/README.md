@@ -70,7 +70,7 @@ systemctl --user enable --now podman-auto-update.timer
 
 Once per customer. The instance name, `acme` below, is lowercase letters, digits and hyphens; it names the container (`jr-render-api-acme`), the environment file and the folders.
 
-As root, create the environment file with the instance's settings ([README.md](../README.md#configuration)): `JR_AUTH_USER`, `JR_AUTH_PASSWORD`, the database, and `TZ` and `JAVA_TOOL_OPTIONS` for the default time zone and locale. Leave out `JR_BIND_ADDRESS`, `JR_PORT` and `JR_REPORTS_DIR`: the container listens on 8080 and reads `/reports`, which the unit relies on.
+As root, create the environment file with the instance's settings ([README.md](../README.md#configuration)): `JR_AUTH_USER`, `JR_AUTH_PASSWORD`, the database, and `TZ` and `JAVA_TOOL_OPTIONS` for the default time zone and locale. Reports that come from JasperReports Server usually also need `JR_JASPER_PROPERTIES` with the server's text layout settings ([README.md](../README.md#coming-from-jasperreports-server)). Leave out `JR_BIND_ADDRESS`, `JR_PORT` and `JR_REPORTS_DIR`: the container listens on 8080 and reads `/reports`, which the unit relies on.
 
 ```sh
 install -m 0640 -g deploy /dev/null /etc/jr-render-api/acme.env    # then fill it in
@@ -95,6 +95,7 @@ The symlink makes the instance start at boot. The start returns once the instanc
 
 - **Reports** are deployed into `~/jr-render-api/acme/reports/`, with rsync for example. The service picks up changed files within `JR_RELOAD_INTERVAL_SECONDS`, without a restart.
 - **Fonts**, the font extension jars, go into `~/jr-render-api/acme/fonts/`. They are read at start: restart the instance after adding one.
+- **The `JR_JASPER_PROPERTIES` file** is read at start too: restart the instance after changing it, even when it is deployed with the reports.
 - The container reads both folders as its own user, not as the deployment user, so keep them readable for all, as the default umask 022 does.
 - **A changed environment file** takes effect with `systemctl --user restart jr-render-api@acme`.
 - **The memory limit** is 2 GB, of which the JVM takes 75 % for its heap. Another value goes into the drop-in, `PodmanArgs=--memory=3g` for example: Podman applies the last of two.

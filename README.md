@@ -69,7 +69,7 @@ Every jrxml is compiled at startup. The folder is then polled: a changed file is
 | `Locale` | `de`, `de_AT` or `de-AT` |
 | `Collection`, `List`, `Set` | the parameter repeated (`?id=1&id=2`), each value converted to the nested type |
 
-`userLocale` (`de_AT`) and `userTimezone` (`Europe/Vienna`) set the report's locale and time zone, as on the server. A parameter that is not sent gets the report's default value; parameters the report does not declare are ignored.
+`userLocale` (`de_AT`) and `userTimezone` (`Europe/Vienna`) set the report's locale and time zone, as on the server. A parameter that is not sent gets the report's default value. A number default of another class than the declared one is converted to it, as the server converts it: in Groovy, the default `0` of a `BigDecimal` parameter is an `Integer`, which the report's query would fail on. Parameters the report does not declare are ignored.
 
 | Status | When |
 | --- | --- |
@@ -107,7 +107,22 @@ Environment variables:
 | `JR_JASPER_PROPERTIES` | none | a properties file of JasperReports settings for this instance |
 | `TZ`, `JAVA_TOOL_OPTIONS` | UTC, none | the JVM's time zone and options, for example `-Duser.language=de -Duser.country=AT` for the default locale |
 
-The defaults match JasperReports Server's handling of fonts: a font a report names but the service does not have falls back to the JVM's default font (`net.sf.jasperreports.awt.ignore.missing.font=true`).
+The JasperReports settings are the library's own, with one exception that matches JasperReports Server: a font a report names but the service does not have falls back to the JVM's default font (`net.sf.jasperreports.awt.ignore.missing.font=true`). `JR_JASPER_PROPERTIES` sets others and can override that one.
+
+### Coming from JasperReports Server
+
+Reports laid out on a JasperReports Server with a library older than 6.20.5 (server 7.8 has 6.14) come out the same with these two lines in the `JR_JASPER_PROPERTIES` file:
+
+```properties
+# Keep the line breaks the fill measured; the HTML export writes them out, so the
+# browser breaks text where the engine did, as on the server.
+net.sf.jasperreports.text.save.line.breaks=true
+# Measure text as libraries before 6.20.5 did, truncating its height. Without it a
+# stretching text can be up to a point taller, and everything below it moves.
+net.sf.jasperreports.legacy.text.measuring=true
+```
+
+They describe how the reports were laid out, not the service, so the file belongs with the reports: in the reports folder, say, as `JR_JASPER_PROPERTIES=/reports/jasperreports.properties`. It is read at startup. The second line is a bridge: once the reports are adjusted to the current text measuring, for example when they are converted to library 7, it goes. `text.save.line.breaks` can also be set per report or per text field.
 
 ### Fonts
 
