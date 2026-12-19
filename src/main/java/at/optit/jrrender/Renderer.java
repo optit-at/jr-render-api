@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.sql.SQLNonTransientConnectionException;
 import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,9 +81,25 @@ final class Renderer {
      * the first real request does not pay for loading fonts, the PDF library, the
      * expression runtimes and the JIT. Best effort: a report that needs data and fails
      * without it has still done its share of the warming.
+     *
+     * <p>Returns after the budget at the latest: a report that is still rendering then
+     * (one that waits for an unreachable image URL, say) finishes in the background,
+     * and the reports after it are skipped.
      */
     void warmUp() {
-        long deadline = System.nanoTime() + config.warmupBudget().toNanos();
+        Duration budget = config.warmupBudget();
+        long deadline = System.nanoTime() + budget.toNanos();
+        Thread worker = Thread.ofVirtual().name("warm-up").start(() -> warmUpUntil(deadline));
+        try {
+            if (!worker.join(budget)) {
+                LOG.info("warm-up budget used up; the report in progress finishes in the background");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void warmUpUntil(long deadline) {
         long start = System.nanoTime();
         int rendered = 0;
         for (ReportStore.Unit unit : store.units()) {

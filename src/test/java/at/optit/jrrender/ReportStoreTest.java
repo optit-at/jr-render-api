@@ -134,6 +134,9 @@ class ReportStoreTest {
         Path added = root.resolve("Demo/invoice/added.jrxml");
         Files.copy(root.resolve("Demo/broken/main.jrxml"), added);
         assertThrows(JRRuntimeException.class, () -> store.report(added), "compiled on demand, and it fails");
+        Files.copy(root.resolve("Demo/plain/main.jrxml"), added, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        assertNotNull(store.report(added), "a failed compile on demand is not kept, even without a poll");
+        assertEquals(1, store.failedCount());
     }
 
     /** Replaces text and moves the modification time on, so the change is seen whatever the clock's resolution. */

@@ -103,7 +103,7 @@ Environment variables:
 | `JR_PDF_COMPRESSED` | `true` | compress PDFs |
 | `JR_RELOAD_INTERVAL_SECONDS` | `5` | how often the reports folder is polled; `0` turns reloading off |
 | `JR_WARMUP` | `true` | render every report once, without data, before reporting healthy |
-| `JR_WARMUP_BUDGET_SECONDS` | `120` | the warm-up stops after this long |
+| `JR_WARMUP_BUDGET_SECONDS` | `120` | the service turns healthy after this long at the latest; a report still warming up finishes in the background |
 | `JR_JASPER_PROPERTIES` | none | a properties file of JasperReports settings for this instance |
 | `TZ`, `JAVA_TOOL_OPTIONS` | UTC, none | the JVM's time zone and options, for example `-Duser.language=de -Duser.country=AT` for the default locale |
 

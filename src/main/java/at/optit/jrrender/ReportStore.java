@@ -200,6 +200,11 @@ final class ReportStore implements AutoCloseable {
                 if (entry == null) {
                     compile(file, stamp(file));
                     entry = entries.get(file);
+                    if (entry.report() == null) {
+                        // It may have been half-written (copied in place rather than by
+                        // rsync): not kept, so the next request or poll compiles it again.
+                        entries.remove(file);
+                    }
                 }
             }
         }
