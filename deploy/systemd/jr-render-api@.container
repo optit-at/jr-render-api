@@ -45,19 +45,23 @@ StopTimeout=15
 # /health answers 200 once every report is compiled and warmed up: compiling
 # takes as long as the reports need, the warm-up at most JR_WARMUP_BUDGET_SECONDS
 # (120 by default). The unit counts as started only then (Notify=healthy), and
-# a container that stops answering afterwards is killed and restarted.
+# a container that stops answering afterwards is killed and restarted. The start
+# period matches TimeoutStartSec, so a slow start is bounded by systemd's
+# timeout and never killed early by the health check; the first answer ends
+# it. curl comes with the base image; scripts/smoke-test.sh checks it is there.
 HealthCmd=["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
 HealthInterval=15s
 HealthTimeout=5s
 HealthRetries=3
-HealthStartPeriod=4m
+HealthStartPeriod=10m
 HealthOnFailure=kill
 Notify=healthy
 
 [Service]
 Restart=always
 RestartSec=30
-# Covers the pull of a new release, compiling and warm-up.
+# Covers the pull of a new release, compiling and warm-up. Keep it equal to
+# HealthStartPeriod.
 TimeoutStartSec=10m
 # The JVM exits with 143 on SIGTERM: that is a clean stop.
 SuccessExitStatus=143
