@@ -1,0 +1,18 @@
+# The generated part of a release's notes (publish.yml, the release job): the
+# pull requests merged since the previous release. Dependabot's land under
+# Dependencies, everything else under Changes. By author as well as by label,
+# since a pull request only gets a label the repository has.
+changelog:
+  categories:
+    - title: Changes
+      labels:
+        - '*'
+      exclude:
+        labels:
+          - dependencies
+        authors:
+          - dependabot
+          - dependabot[bot]
+    - title: Dependencies
+      labels:
+        - '*'

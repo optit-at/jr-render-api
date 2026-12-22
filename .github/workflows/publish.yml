@@ -7,8 +7,9 @@ name: Publish
 # repository's cosign key and pulled back the way a host pulls it. Only then
 # does the promote job move the line tag v<major>, which the hosts' quadlets
 # follow (deploy/README.md, Updates): their nightly podman-auto-update picks the
-# release up. No `latest`: it would move across major lines. No manual trigger
-# either: a release is a tag and nothing else.
+# release up. Then the release's notes go to a GitHub Release on the tag. No
+# `latest`: it would move across major lines. No manual trigger either: a
+# release is a tag and nothing else.
 'on':
   push:
     tags:
@@ -29,6 +30,9 @@ jobs:
       actions: read
     env:
       IMAGE: ghcr.io/${{ github.repository }}
+    # What the promote job moves the line to, and the release job names.
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       # Only a plain release: a pre-release such as v0.2.0-rc1 would move the
       # line too.
@@ -180,8 +184,11 @@ jobs:
   #
   # It also only moves forward. Two releases pushed close together finish in
   # either order, and a re-run of an old one would otherwise point the line back
-  # at it. So the line moves only to the newest release tag of its major, and
-  # one promote runs at a time, so that check and the move cannot interleave.
+  # at it. The release the line carries now is read from the registry (the tags
+  # of the package version that has the line tag), not from the repository's
+  # tags: a tag that never published (one off main, a red CI run) cannot be
+  # deleted and must not hold the line. One promote runs at a time, so that
+  # check and the move cannot interleave.
   promote:
     name: Move the line tag
     needs: publish
@@ -193,13 +200,14 @@ jobs:
     concurrency:
       group: promote-line
       cancel-in-progress: false
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    # What the release job writes into the notes.
+    outputs:
+      line: ${{ steps.line.outputs.name }}
+      line-moved: ${{ steps.line.outputs.moved }}
+      line-current: ${{ steps.line.outputs.current }}
     steps:
-      # The tags, to find the newest release of the line.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -209,22 +217,118 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Point v<major> at the release
+        id: line
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
         run: |
           set -euo pipefail
-          line="${GITHUB_REF_NAME%%.*}"
-          newest="$(git tag --list "${line}.*" | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -n 1)"
-          if [ "${newest}" != "${GITHUB_REF_NAME}" ]; then
+          release="${GITHUB_REF_NAME}"
+          line="${release%%.*}"
+          # --slurp: one array over every page (gh's own --jq would run per
+          # page); jq is the runner's.
+          current="$(gh api --paginate --slurp "/orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${IMAGE##*/}/versions?per_page=100" \
+            | jq -r --arg line "$line" '.[][] | select(.metadata.container.tags | index($line)) | .metadata.container.tags[] | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))' \
+            | sort -V | tail -n 1)"
+          moved=yes
+          if [ -n "$current" ] && [ "$current" != "$release" ] && [ "$(printf '%s\n%s\n' "$current" "$release" | sort -V | tail -n 1)" = "$current" ]; then
+            moved=no
             {
               echo "### Line \`${line}\` not moved"
               echo
-              echo "${newest} is newer than ${GITHUB_REF_NAME}; the line only moves forward."
+              echo "The line carries ${current}, newer than ${release}: the release is published, the line stays."
             } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+          else
+            # --prefer-index=false: an exact copy. By default a single
+            # manifest is wrapped in a new index with a digest of its own; the
+            # registry would then hold the line on a package version without
+            # the release tag, and the read above would find nothing there.
+            docker buildx imagetools create --prefer-index=false --tag "${IMAGE}:${line}" "${IMAGE}@${DIGEST}"
+            at="$(docker buildx imagetools inspect "${IMAGE}:${line}" --format '{{json .Manifest}}' | jq -r .digest)"
+            if [ "$at" != "$DIGEST" ]; then
+              echo "The line ${line} is at ${at}, not at the release's ${DIGEST}" >&2
+              exit 1
+            fi
+            {
+              echo "### Line \`${line}\` now at ${release}"
+              echo
+              echo "A host that follows \`${IMAGE}:${line}\` picks this release up with its next nightly update."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
-          image="ghcr.io/${GITHUB_REPOSITORY}"
-          docker buildx imagetools create --tag "${image}:${line}" "${image}:${GITHUB_REF_NAME}"
           {
-            echo "### Line \`${line}\` now at ${GITHUB_REF_NAME}"
+            echo "name=${line}"
+            echo "moved=${moved}"
+            echo "current=${current}"
+          } >> "$GITHUB_OUTPUT"
+
+  # The release's notes, on a GitHub Release of the tag, once the image is out:
+  # the image with its digest, whether the line moved, and the pull requests
+  # merged since the previous release (GitHub's generated notes,
+  # .github/release.yml). The previous release is the highest one below this
+  # that has a Release. This job alone may write to the repository's contents,
+  # and it writes only the Release. A re-run replaces the notes instead of
+  # failing on the Release that exists.
+  release:
+    name: Release notes
+    needs: [publish, promote]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    # One at a time: "Latest" is decided from the Releases the repository has
+    # at that moment, and two jobs deciding it at once could leave it on the
+    # older release. A group keeps a single pending run, so a third release
+    # queued behind two others cancels the second one's notes; that job shows
+    # as cancelled and is run again by hand.
+    concurrency:
+      group: release-notes
+      cancel-in-progress: false
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          IMAGE: ghcr.io/${{ github.repository }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          LINE: ${{ needs.promote.outputs.line }}
+          LINE_MOVED: ${{ needs.promote.outputs.line-moved }}
+          LINE_CURRENT: ${{ needs.promote.outputs.line-current }}
+        run: |
+          set -euo pipefail
+          release="${GITHUB_REF_NAME}"
+          # The releases that came out, plus this one, in version order: the
+          # Releases the repository has, not its tags. A tag that never
+          # published (one off main, a failed run) is neither the previous
+          # release nor the latest.
+          gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName' > published.txt
+          { cat published.txt; echo "$release"; } \
+            | { grep -Ex 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || true; } | sort -V -u > releases.txt
+          previous="$(grep -Fx -B1 "$release" releases.txt | head -n 1 | grep -Fvx "$release" || true)"
+          # Latest is the highest release, not the newest Release: a patch on an
+          # older line is never "Latest".
+          latest=false
+          if [ "$(tail -n 1 releases.txt)" = "$release" ]; then latest=true; fi
+          {
+            echo '```text'
+            echo "${IMAGE}:${release}@${DIGEST}"
+            echo '```'
             echo
-            echo "The hosts follow \`${line}\` (deploy/README.md) and pick this release up with their next nightly update."
-          } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$LINE_MOVED" = "yes" ]; then
+              echo "The \`${LINE}\` line moved to this release: a host that follows \`${IMAGE}:${LINE}\` picks it up with its next nightly update."
+            else
+              echo "The \`${LINE}\` line stays at ${LINE_CURRENT}, which is newer."
+            fi
+            echo
+            if [ -n "$previous" ]; then
+              gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="$release" -f previous_tag_name="$previous" -f target_commitish="$GITHUB_SHA" --jq .body
+            else
+              gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="$release" -f target_commitish="$GITHUB_SHA" --jq .body
+            fi
+          } > release.md
+          if gh release view "$release" --json id >/dev/null 2>&1; then
+            gh release edit "$release" --title "$release" --notes-file release.md --latest="$latest"
+            echo "Replaced the notes of the Release ${release}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            gh release create "$release" --verify-tag --title "$release" --notes-file release.md --latest="$latest"
+          fi
+          echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${release}" | tee -a "$GITHUB_STEP_SUMMARY"
