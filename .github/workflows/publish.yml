@@ -184,11 +184,12 @@ jobs:
   #
   # It also only moves forward. Two releases pushed close together finish in
   # either order, and a re-run of an old one would otherwise point the line back
-  # at it. The release the line carries now is read from the registry (the tags
-  # of the package version that has the line tag), not from the repository's
-  # tags: a tag that never published (one off main, a red CI run) cannot be
-  # deleted and must not hold the line. One promote runs at a time, so that
-  # check and the move cannot interleave.
+  # at it. The release the line carries now is read from the image it points at,
+  # not from tags. The repository's tags include some that never published (one
+  # off main, a red CI run), which nobody can delete and which must not hold the
+  # line. The registry's can leave that image: a re-run of its release that
+  # fails after the push has moved them to the new build. One promote runs at a
+  # time, so that check and the move cannot interleave.
   promote:
     name: Move the line tag
     needs: publish
@@ -219,17 +220,25 @@ jobs:
       - name: Point v<major> at the release
         id: line
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DIGEST: ${{ needs.publish.outputs.digest }}
         run: |
           set -euo pipefail
           release="${GITHUB_REF_NAME}"
           line="${release%%.*}"
-          # --slurp: one array over every page (gh's own --jq would run per
-          # page); jq is the runner's.
-          current="$(gh api --paginate --slurp "/orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${IMAGE##*/}/versions?per_page=100" \
-            | jq -r --arg line "$line" '.[][] | select(.metadata.container.tags | index($line)) | .metadata.container.tags[] | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))' \
-            | sort -V | tail -n 1)"
+          # The release the line carries now, from the version label of the
+          # image it points at.
+          if image="$(docker buildx imagetools inspect "${IMAGE}:${line}" --format '{{json .Image}}' 2>line.err)"; then
+            current="$(jq -r '.config.Labels["org.opencontainers.image.version"] // ""' <<<"$image")"
+            if ! grep -Eqx 'v[0-9]+[.][0-9]+[.][0-9]+' <<<"$current"; then
+              echo "The image at ${IMAGE}:${line} names no release in its version label (got '${current}')" >&2
+              exit 1
+            fi
+          elif grep -q 'not found' line.err; then
+            current=""
+          else
+            cat line.err >&2
+            exit 1
+          fi
           moved=yes
           if [ -n "$current" ] && [ "$current" != "$release" ] && [ "$(printf '%s\n%s\n' "$current" "$release" | sort -V | tail -n 1)" = "$current" ]; then
             moved=no
@@ -240,9 +249,8 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # --prefer-index=false: an exact copy. By default a single
-            # manifest is wrapped in a new index with a digest of its own; the
-            # registry would then hold the line on a package version without
-            # the release tag, and the read above would find nothing there.
+            # manifest is wrapped in a new index with a digest of its own,
+            # which is not the one that was signed.
             docker buildx imagetools create --prefer-index=false --tag "${IMAGE}:${line}" "${IMAGE}@${DIGEST}"
             at="$(docker buildx imagetools inspect "${IMAGE}:${line}" --format '{{json .Manifest}}' | jq -r .digest)"
             if [ "$at" != "$DIGEST" ]; then
