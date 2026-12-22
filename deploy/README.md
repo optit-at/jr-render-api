@@ -18,7 +18,8 @@ git push origin v0.1.0
 2. It waits for the CI run of the push that put the commit on main and refuses the release unless that run passed. Pull requests do not have to be up to date with main, so main itself is checked before every host takes it.
 3. It builds [`Containerfile`](Containerfile) and pushes `ghcr.io/optit-at/jr-render-api` under the release tag and an immutable `sha-<commit>` tag.
 4. It signs the image with the repository's cosign key and pulls it back with Podman 5.4 under this folder's policy, as a host does.
-5. Only then does it move the line tag (`v0` for every 0.x release) to the release. The line only moves forward, to the newest release tag of its major, so a late or re-run older release leaves it alone.
+5. Only then does it move the line tag (`v0` for every 0.x release) to the release. The line only moves forward, to the newest release of its major that was published, so a late or re-run older release leaves it alone, and a tag that never published does not hold it.
+6. It writes a GitHub Release on the tag: the image with its digest, whether the line moved, and the pull requests merged since the previous release.
 
 There is no `latest`: it would carry the hosts across a major version. Only the repository owner can create `v*` tags, and nobody can move or delete one.
 
