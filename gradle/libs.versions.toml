@@ -5,18 +5,18 @@
 jasperreports = "6.21.5"
 # JasperReports 6.21 is built against OpenPDF 1.3 (com.lowagie packages);
 # OpenPDF 2 and later moved to org.openpdf and do not link.
-openpdf = "1.3.45"
-groovy = "4.0.33"
+openpdf = "1.4.4"
+groovy = "4.0.34"
 ecj = "3.47.0"
 barcode4j = "2.1"
 barbecue = "1.5-beta1"
-zxing = "3.5.4"
+zxing = "3.6.0"
 batik = "1.20"
 hikaricp = "7.1.0"
 ojdbc = "23.26.4.0.0"
 slf4j = "2.0.20"
 junit = "6.1.3"
-h2 = "2.5.252"
+h2 = "2.6.260"
 pdfbox = "3.0.8"
 
 [libraries]
