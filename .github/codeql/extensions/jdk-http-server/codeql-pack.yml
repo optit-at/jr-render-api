@@ -1,0 +1,10 @@
+# CodeQL does not know the JDK's HTTP server, so without this pack it sees no
+# untrusted input in the service, and its security queries have nothing to
+# follow.
+name: optit-at/jdk-http-server-models
+version: 0.0.1
+library: true
+extensionTargets:
+  codeql/java-all: '*'
+dataExtensions:
+  - models/**/*.yml
