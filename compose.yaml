@@ -1,0 +1,24 @@
+# A local run: reports in ./local/reports, font extension jars in ./local/fonts,
+# settings in .env (copy .env.example). Host networking, so a database on this
+# machine is reachable from the container.
+services:
+  jr-render-api:
+    build:
+      context: .
+      dockerfile: deploy/Containerfile
+    image: jr-render-api:local
+    network_mode: host
+    env_file: .env
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./local/reports:/reports:ro
+      - ./local/fonts:/fonts:ro
+    healthcheck:
+      # The image has no HTTP client: the service brings its own check, as in
+      # deploy/systemd/jr-render-api@.container.
+      test: ["CMD-SHELL", "env -u JAVA_TOOL_OPTIONS java -cp /app/lib/jr-render-api.jar at.optit.jrrender.HealthCheck http://127.0.0.1:$${JR_PORT:-8080}/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 120s

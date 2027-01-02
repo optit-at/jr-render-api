@@ -1,0 +1,348 @@
+name: Publish
+
+# A release: a v<major>.<minor>.<patch> tag on main, pushed by hand. Only the
+# repository owner may create v* tags, and nobody may move or delete one (tag
+# rulesets). The release is built from deploy/Containerfile, pushed to GHCR
+# under the release tag and an immutable sha-<commit> tag, signed with the
+# repository's cosign key and pulled back with Podman under the policy in
+# deploy/. Only then does the promote job move the line tag v<major>, which a
+# deployment can follow for automatic updates (deploy/README.md, Updates). Then
+# the release's notes go to a GitHub Release on the tag. No `latest`: it would
+# move across major lines. No manual trigger either: a release is a tag and
+# nothing else.
+'on':
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish the image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      # Reads CI's runs to find the one on main for this commit.
+      actions: read
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    # What the promote job moves the line to, and the release job names.
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      # Only a plain release: a pre-release such as v1.1.0-rc1 would move the
+      # line too.
+      - name: Verify the release tag
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "${GITHUB_REF_NAME}" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::Refusing to publish: expected a v<major>.<minor>.<patch> tag, got '${GITHUB_REF_NAME}'"
+            exit 1
+          fi
+
+      # A release is only built from a commit whose CI run on main passed: the
+      # run of the push that put the commit on main, which also proves the
+      # commit is on main. The checks of a pull request are not enough, since
+      # it does not have to be up to date with main. A tag pushed right after
+      # a merge waits here until that run has finished.
+      - name: Verify CI passed on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          started="$(date +%s)"
+          while :; do
+            run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&event=push&branch=main&per_page=1" \
+              --jq '.workflow_runs[0] // {} | "\(.status // "none") \(.conclusion // "")"')"
+            waited=$(( $(date +%s) - started ))
+            case "${run}" in
+              'completed success')
+                echo "CI on main passed for ${GITHUB_SHA}."
+                break ;;
+              completed*)
+                echo "::error::CI on main ended as '${run#completed }' for ${GITHUB_SHA}. Release a commit whose CI run on main passed."
+                exit 1 ;;
+              none*)
+                # The run starts seconds after the push to main; none after two
+                # minutes means the commit never was main's head.
+                if [ "${waited}" -ge 120 ]; then
+                  echo "::error::No CI run of a push to main for ${GITHUB_SHA}: tag a commit on main."
+                  exit 1
+                fi ;;
+              *)
+                if [ "${waited}" -ge 1800 ]; then
+                  echo "::error::CI on main is still '${run}' for ${GITHUB_SHA} after 30 minutes. Re-run this job once it has passed."
+                  exit 1
+                fi ;;
+            esac
+            sleep 20
+          done
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: meta
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          # The release tag and an immutable per-commit tag. The line tag is
+          # not set here: promote moves it once the release has passed.
+          tags: |
+            type=sha,prefix=sha-
+            type=ref,event=tag
+          # By default it is the repository's license alone; /licenses in the
+          # image has the others.
+          labels: |
+            org.opencontainers.image.licenses=MIT AND LicenseRef-THIRD-PARTY-NOTICES
+
+      # Without the option, buildx copies the workflow's whole event into the
+      # image's provenance, the commit message included.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: provenance-add-gha=false
+
+      # No layer cache: a release is built from the pinned base images alone.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
+        with:
+          context: .
+          file: deploy/Containerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # The list of every library and Ubuntu package in the image, attached
+          # to it in SPDX format.
+          sbom: generator=docker.io/docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
+
+      # The key and its password are repository secrets; deploy/cosign.pub is
+      # the public half. The tag names an index (the image for linux/amd64 and
+      # its provenance and SBOM). Podman checks the signature of the image it
+      # takes from the index, not of the index itself, and finds signatures
+      # only under cosign's classic tags (sha256-<digest>.sig), not in the
+      # bundles cosign 3 stores by default. So every manifest of the index is
+      # signed, in the classic format. Nothing goes to the public transparency
+      # log: deploy/policy.json checks the key alone.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign the image
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          cosign sign --yes --recursive --new-bundle-format=false --use-signing-config=false \
+            --tlog-upload=false --key env://COSIGN_PRIVATE_KEY "${IMAGE}@${DIGEST}"
+
+      # cosign verify accepts signatures Podman cannot use, so Podman does the
+      # check: it pulls the image under the policy, registry setting and key in
+      # deploy/, unchanged, in the version ci.yml checks the quadlet with. A
+      # pull it refuses fails the release before the line tag moves. The login
+      # allows the package to be private. Every podman call names the vfs
+      # driver, the login included: the first call fixes the driver of the
+      # container's storage, and a later call with another one fails.
+      - name: Pull the image under the signature policy
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          docker run --rm --privileged -v "$PWD/deploy:/deploy:ro" \
+            -e IMAGE_REF="${IMAGE}@${DIGEST}" -e GHCR_USER="${GITHUB_ACTOR}" -e GHCR_TOKEN \
+            quay.io/podman/stable:v5.4@sha256:52536d900c9e7e7cc924bb737eb8c570eeaa3c50f6a3b0b563eb0ec9c48807e4 \
+            sh -euc '
+              mkdir -p /etc/jr-render-api /etc/containers/registries.d
+              cp /deploy/cosign.pub /etc/jr-render-api/cosign.pub
+              cp /deploy/policy.json /etc/containers/policy.json
+              cp /deploy/registries.d/ghcr.yaml /etc/containers/registries.d/ghcr.yaml
+              printf "%s" "$GHCR_TOKEN" | podman --storage-driver vfs login ghcr.io --username "$GHCR_USER" --password-stdin
+              podman --storage-driver vfs pull --quiet "$IMAGE_REF"'
+
+      # Expansions go through env rather than straight into the script body:
+      # inlining ${{ ... }} splices the value into the shell source before it
+      # runs.
+      - name: Report the release
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### ${IMAGE##*/} ${GITHUB_REF_NAME}"
+            echo
+            echo '```'
+            echo "${IMAGE}:${GITHUB_REF_NAME}@${DIGEST}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The line tag moves last, and only to an image that was signed and passed the
+  # signature policy in deploy/. imagetools copies the index as it is: the line
+  # names exactly the digest that was signed.
+  #
+  # It also only moves forward. Two releases pushed close together can finish in
+  # either order, and a re-run of an older one would otherwise point the line
+  # back at it. The release the line carries now is read from the image it
+  # points at, not from tags: a tag in the repository does not prove that its
+  # release was published, and a re-run can move a release's tags in the
+  # registry to a new build. One promote runs at a time, so that check and the
+  # move cannot interleave.
+  promote:
+    name: Move the line tag
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: promote-line
+      cancel-in-progress: false
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    # What the release job writes into the notes.
+    outputs:
+      line: ${{ steps.line.outputs.name }}
+      line-moved: ${{ steps.line.outputs.moved }}
+      line-current: ${{ steps.line.outputs.current }}
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Point v<major> at the release
+        id: line
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          release="${GITHUB_REF_NAME}"
+          line="${release%%.*}"
+          # The release the line carries now, from the version label of the
+          # image it points at.
+          if image="$(docker buildx imagetools inspect "${IMAGE}:${line}" --format '{{json .Image}}' 2>line.err)"; then
+            current="$(jq -r '.config.Labels["org.opencontainers.image.version"] // ""' <<<"$image")"
+            if ! grep -Eqx 'v[0-9]+[.][0-9]+[.][0-9]+' <<<"$current"; then
+              echo "The image at ${IMAGE}:${line} names no release in its version label (got '${current}')" >&2
+              exit 1
+            fi
+          elif grep -q 'not found' line.err; then
+            current=""
+          else
+            cat line.err >&2
+            exit 1
+          fi
+          moved=yes
+          if [ -n "$current" ] && [ "$current" != "$release" ] && [ "$(printf '%s\n%s\n' "$current" "$release" | sort -V | tail -n 1)" = "$current" ]; then
+            moved=no
+            {
+              echo "### Line \`${line}\` not moved"
+              echo
+              echo "The line carries ${current}, newer than ${release}: the release is published, the line stays."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            # --prefer-index=false: an exact copy. By default a single
+            # manifest is wrapped in a new index with a digest of its own,
+            # which is not the one that was signed.
+            docker buildx imagetools create --prefer-index=false --tag "${IMAGE}:${line}" "${IMAGE}@${DIGEST}"
+            at="$(docker buildx imagetools inspect "${IMAGE}:${line}" --format '{{json .Manifest}}' | jq -r .digest)"
+            if [ "$at" != "$DIGEST" ]; then
+              echo "The line ${line} is at ${at}, not at the release's ${DIGEST}" >&2
+              exit 1
+            fi
+            {
+              echo "### Line \`${line}\` now at ${release}"
+              echo
+              echo "Deployments that follow \`${IMAGE}:${line}\` get this release with their next update."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          {
+            echo "name=${line}"
+            echo "moved=${moved}"
+            echo "current=${current}"
+          } >> "$GITHUB_OUTPUT"
+
+  # The release's notes, on a GitHub Release of the tag, once the image is out:
+  # the image with its digest, whether the line moved, and the pull requests
+  # merged since the previous release (GitHub's generated notes,
+  # .github/release.yml). The previous release is the highest one below this
+  # that has a Release. This job alone may write to the repository's contents,
+  # and it writes only the Release. A re-run replaces the notes instead of
+  # failing on the Release that exists.
+  release:
+    name: Release notes
+    needs: [publish, promote]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    # One at a time: "Latest" is decided from the Releases the repository has
+    # at that moment, and two jobs deciding it at once could leave it on the
+    # older release. A group keeps a single pending run, so a third release
+    # queued behind two others would cancel the second one's notes; that job
+    # can then be run again.
+    concurrency:
+      group: release-notes
+      cancel-in-progress: false
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          IMAGE: ghcr.io/${{ github.repository }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          LINE: ${{ needs.promote.outputs.line }}
+          LINE_MOVED: ${{ needs.promote.outputs.line-moved }}
+          LINE_CURRENT: ${{ needs.promote.outputs.line-current }}
+        run: |
+          set -euo pipefail
+          release="${GITHUB_REF_NAME}"
+          # The published releases, plus this one, in version order: the
+          # Releases the repository has, not its tags. A tag without a Release
+          # is neither the previous release nor the latest.
+          gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName' > published.txt
+          { cat published.txt; echo "$release"; } \
+            | { grep -Ex 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || true; } | sort -V -u > releases.txt
+          previous="$(grep -Fx -B1 "$release" releases.txt | head -n 1 | grep -Fvx "$release" || true)"
+          # Latest is the highest release, not the newest Release: a patch on an
+          # older line is never "Latest".
+          latest=false
+          if [ "$(tail -n 1 releases.txt)" = "$release" ]; then latest=true; fi
+          {
+            echo '```text'
+            echo "${IMAGE}:${release}@${DIGEST}"
+            echo '```'
+            echo
+            if [ "$LINE_MOVED" = "yes" ]; then
+              echo "The \`${LINE}\` line moved to this release: deployments that follow \`${IMAGE}:${LINE}\` get it with their next update."
+            else
+              echo "The \`${LINE}\` line stays at ${LINE_CURRENT}, which is newer."
+            fi
+            echo
+            if [ -n "$previous" ]; then
+              gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="$release" -f previous_tag_name="$previous" -f target_commitish="$GITHUB_SHA" --jq .body
+            else
+              gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="$release" -f target_commitish="$GITHUB_SHA" --jq .body
+            fi
+          } > release.md
+          if gh release view "$release" --json id >/dev/null 2>&1; then
+            gh release edit "$release" --title "$release" --notes-file release.md --latest="$latest"
+            echo "Replaced the notes of the Release ${release}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            gh release create "$release" --verify-tag --title "$release" --notes-file release.md --latest="$latest"
+          fi
+          echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${release}" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture: a subreport shared by several units. Its "repo:logo" names a
+     file of the unit being rendered, not of this folder, as in JasperReports Server. -->
+<jasperReport name="footer" pageWidth="555" pageHeight="842" columnWidth="555" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0" whenNoDataType="AllSectionsNoDetail">
+	<title height="30">
+		<element kind="image" x="0" y="0" width="24" height="24">
+			<expression><![CDATA["repo:logo"]]></expression>
+		</element>
+		<element kind="staticText" x="30" y="0" width="300" height="20">
+			<text><![CDATA[Shared footer]]></text>
+		</element>
+	</title>
+</jasperReport>

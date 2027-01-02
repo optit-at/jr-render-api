@@ -1,0 +1,29 @@
+# Build stage: compile the service and lay out its jars.
+FROM docker.io/library/eclipse-temurin:25.0.5.1_2-jdk-noble@sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1 AS build
+WORKDIR /src
+COPY gradlew settings.gradle.kts build.gradle.kts ./
+COPY gradle gradle
+# Gradle and the dependencies first, in a layer of their own that survives code changes.
+RUN ./gradlew --no-daemon --quiet dependencies --configuration runtimeClasspath > /dev/null
+COPY LICENSE ./
+COPY licenses licenses
+COPY src/main src/main
+# The tests ran in CI's Validate job; this stage only assembles.
+RUN ./gradlew --no-daemon --quiet installDist
+
+# Runtime: a JRE with fontconfig and the DejaVu fonts (JasperReports Server measures
+# text with them when a report's font is not installed, so the layout matches).
+FROM docker.io/library/eclipse-temurin:25.0.5.1_2-jre-noble@sha256:e1f573688f5faf6da5726c0edc3a52bfd8b160f512532ba3aa5a37a79d5c9ffb
+LABEL org.opencontainers.image.source="https://github.com/optit-at/jr-render-api" \
+      org.opencontainers.image.description="Renders JasperReports report units to PDF and HTML over HTTP" \
+      org.opencontainers.image.licenses="MIT AND LicenseRef-THIRD-PARTY-NOTICES"
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin app \
+    && mkdir -p /reports /fonts
+COPY --from=build /src/build/install/jr-render-api/lib /app/lib
+COPY --from=build /src/build/install/jr-render-api/licenses /licenses
+USER 10001:10001
+EXPOSE 8080
+# /fonts takes font extension jars (and any other jars a report needs) without a rebuild.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-Djava.awt.headless=true", \
+            "-cp", "/app/lib/*:/fonts/*", "at.optit.jrrender.Main"]

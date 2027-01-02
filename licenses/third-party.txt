@@ -1,0 +1,62 @@
+# The license of every library in the image, as an SPDX expression. The build writes
+# THIRD-PARTY-NOTICES.txt from this list and fails on a library that is not in it, and
+# on a license without its text in texts/ (named by the SPDX id, without -only or
+# -or-later). MIT, BSD-2-Clause and BSD-3-Clause there name the copyright holders of the
+# projects that use them: add the holder of the next one.
+#
+# <group>:<module> = <license>[ | <where the source is, if Maven Central has no complete sources jar>]
+
+antlr:antlr = ANTLR-PD AND BSD-3-Clause
+com.adobe.xmp:xmpcore = BSD-3-Clause
+com.fasterxml.jackson.core:jackson-annotations = Apache-2.0
+com.fasterxml.jackson.core:jackson-core = Apache-2.0
+com.fasterxml.jackson.core:jackson-databind = Apache-2.0
+com.fasterxml.jackson.dataformat:jackson-dataformat-xml = Apache-2.0
+com.fasterxml.woodstox:woodstox-core = Apache-2.0
+com.github.librepdf:openpdf = LGPL-2.1-only OR MPL-2.0
+com.google.zxing:core = Apache-2.0
+com.oracle.database.jdbc:ojdbc11 = LicenseRef-Oracle-FUTC
+com.zaxxer:HikariCP = Apache-2.0
+commons-logging:commons-logging = Apache-2.0
+net.sf.barcode4j:barcode4j = Apache-2.0
+net.sf.jasperreports:jasperreports = LGPL-3.0-or-later | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sf.jasperreports:jasperreports-barbecue = LGPL-3.0-or-later | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sf.jasperreports:jasperreports-barcode4j = LGPL-3.0-or-later | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sf.jasperreports:jasperreports-charts = LGPL-3.0-or-later | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sf.jasperreports:jasperreports-data-adapters = LGPL-3.0-or-later | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sf.jasperreports:jasperreports-fonts = LGPL-3.0-or-later AND LicenseRef-DejaVu | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sf.jasperreports:jasperreports-functions = LGPL-3.0-or-later | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sf.jasperreports:jasperreports-groovy = LGPL-3.0-or-later | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sf.jasperreports:jasperreports-jdt = LGPL-3.0-or-later | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sf.jasperreports:jasperreports-json = LGPL-3.0-or-later | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sf.jasperreports:jasperreports-pdf = LGPL-3.0-or-later | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sf.jasperreports:jasperreports-pdf-core = LGPL-3.0-or-later | https://github.com/Jaspersoft/jasperreports/archive/refs/tags/{version}.tar.gz
+net.sourceforge.barbecue:barbecue = BSD-3-Clause
+org.apache.commons:commons-beanutils2 = Apache-2.0
+org.apache.commons:commons-collections4 = Apache-2.0
+org.apache.commons:commons-lang3 = Apache-2.0
+org.apache.groovy:groovy = Apache-2.0
+org.apache.xmlgraphics:batik-anim = Apache-2.0
+org.apache.xmlgraphics:batik-awt-util = Apache-2.0
+org.apache.xmlgraphics:batik-bridge = Apache-2.0
+org.apache.xmlgraphics:batik-constants = Apache-2.0
+org.apache.xmlgraphics:batik-css = Apache-2.0
+org.apache.xmlgraphics:batik-dom = Apache-2.0
+org.apache.xmlgraphics:batik-ext = Apache-2.0
+org.apache.xmlgraphics:batik-gvt = Apache-2.0
+org.apache.xmlgraphics:batik-i18n = Apache-2.0
+org.apache.xmlgraphics:batik-parser = Apache-2.0
+org.apache.xmlgraphics:batik-script = Apache-2.0
+org.apache.xmlgraphics:batik-shared-resources = Apache-2.0
+org.apache.xmlgraphics:batik-svg-dom = Apache-2.0
+org.apache.xmlgraphics:batik-svggen = Apache-2.0
+org.apache.xmlgraphics:batik-util = Apache-2.0
+org.apache.xmlgraphics:batik-xml = Apache-2.0
+org.apache.xmlgraphics:xmlgraphics-commons = Apache-2.0
+org.codehaus.woodstox:stax2-api = BSD-2-Clause
+org.eclipse.jdt:ecj = EPL-2.0
+org.jfree:jfreechart = LGPL-2.1-or-later
+org.slf4j:slf4j-api = MIT
+org.slf4j:slf4j-jdk14 = MIT
+xml-apis:xml-apis = Apache-2.0 AND SAX-PD AND W3C
+xml-apis:xml-apis-ext = Apache-2.0 AND W3C AND W3C-19980720

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture: typed parameters, printed back. -->
+<jasperReport name="params" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" whenNoDataType="AllSectionsNoDetail">
+	<parameter name="count" class="java.lang.Integer"/>
+	<parameter name="amount" class="java.math.BigDecimal"/>
+	<parameter name="day" class="java.util.Date"/>
+	<parameter name="flag" class="java.lang.Boolean"/>
+	<parameter name="ids" class="java.util.Collection" nestedType="java.lang.Integer"/>
+	<parameter name="name" class="java.lang.String"/>
+	<title height="140">
+		<element kind="textField" x="0" y="0" width="555" height="20">
+			<expression><![CDATA["count=" + $P{count}]]></expression>
+		</element>
+		<element kind="textField" x="0" y="20" width="555" height="20">
+			<expression><![CDATA["amount=" + $P{amount}]]></expression>
+		</element>
+		<element kind="textField" x="0" y="40" width="555" height="20">
+			<expression><![CDATA["day=" + ($P{day} == null ? "null" : new java.text.SimpleDateFormat("yyyy-MM-dd").format($P{day}))]]></expression>
+		</element>
+		<element kind="textField" x="0" y="60" width="555" height="20">
+			<expression><![CDATA["flag=" + $P{flag}]]></expression>
+		</element>
+		<element kind="textField" x="0" y="80" width="555" height="20">
+			<expression><![CDATA["ids=" + $P{ids}]]></expression>
+		</element>
+		<element kind="textField" x="0" y="100" width="555" height="20">
+			<expression><![CDATA["name=" + $P{name}]]></expression>
+		</element>
+		<element kind="textField" x="0" y="120" width="555" height="20">
+			<expression><![CDATA["locale=" + $P{REPORT_LOCALE}]]></expression>
+		</element>
+	</title>
+</jasperReport>

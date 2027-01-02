@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture: does not compile (the field does not exist). -->
+<jasperReport name="broken" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20">
+	<title height="20">
+		<element kind="textField" x="0" y="0" width="555" height="20">
+			<expression><![CDATA[$F{missing}]]></expression>
+		</element>
+	</title>
+</jasperReport>

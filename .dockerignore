@@ -1,0 +1,10 @@
+# Only what the image build needs (podman reads this file too).
+*
+!gradlew
+!gradle
+!settings.gradle.kts
+!build.gradle.kts
+!src
+!LICENSE
+!licenses
+src/test

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Smoke test: Java expressions (ecj, as the image has no javac) and a font from a font extension in /fonts. -->
+<jasperReport name="java" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" whenNoDataType="AllSectionsNoDetail" language="java">
+	<parameter name="name" class="java.lang.String"/>
+	<title height="40">
+		<element kind="textField" x="0" y="0" width="555" height="30" fontName="Smoke Serif" fontSize="18">
+			<expression><![CDATA["Hello " + String.valueOf($P{name}).toUpperCase()]]></expression>
+		</element>
+	</title>
+</jasperReport>

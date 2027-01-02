@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture: a subreport with Java expressions, referenced by its unit as repo:lines.jrxml. -->
+<jasperReport name="lines" pageWidth="555" pageHeight="842" columnWidth="555" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0" language="java">
+	<parameter name="invoiceId" class="java.lang.Integer"/>
+	<query><![CDATA[SELECT pos, article, amount FROM invoice_line WHERE invoice_id = $P{invoiceId} ORDER BY pos]]></query>
+	<field name="POS" class="java.lang.Integer"/>
+	<field name="ARTICLE" class="java.lang.String"/>
+	<field name="AMOUNT" class="java.math.BigDecimal"/>
+	<detail>
+		<band height="20">
+			<element kind="textField" x="0" y="0" width="400" height="20">
+				<expression><![CDATA[String.valueOf($F{POS}) + ". " + $F{ARTICLE}]]></expression>
+			</element>
+			<element kind="textField" x="400" y="0" width="155" height="20" pattern="#,##0.00">
+				<expression><![CDATA[$F{AMOUNT}]]></expression>
+			</element>
+		</band>
+	</detail>
+</jasperReport>

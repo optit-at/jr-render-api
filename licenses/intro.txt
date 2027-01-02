@@ -1,0 +1,43 @@
+THIRD-PARTY NOTICES
+
+jr-render-api is released under the MIT license: LICENSE, in this folder. It is
+distributed together with software by others, unmodified, which keeps its own licenses.
+This file lists that software. The license texts are in this folder too, under the names
+used below.
+
+
+Libraries under the GNU Lesser General Public License
+-----------------------------------------------------
+
+jr-render-api uses the JasperReports Library, JFreeChart and OpenPDF. They are covered by
+the GNU LGPL, in the versions listed below: LGPL-2.1.txt, and LGPL-3.0.txt with
+GPL-3.0.txt, which it refers to. Each is in jar files of its own in /app/lib, so you can
+change a library and run the service with your version in place of those jars. The license
+of jr-render-api allows that, including reverse engineering to debug such changes.
+
+
+The operating system and Java
+-----------------------------
+
+The container image is built on Eclipse Temurin, a build of OpenJDK, and on Ubuntu.
+
+OpenJDK is licensed under the GNU GPL 2.0 with the Classpath Exception. Its licenses and
+notices are in /opt/java/openjdk/legal and /opt/java/openjdk/NOTICE. Eclipse Temurin
+publishes the source of each build beside it, as OpenJDK<major>U-jdk-sources_<version>.tar.gz
+at https://github.com/adoptium/temurin<major>-binaries/releases;
+/opt/java/openjdk/release names the version.
+
+The license of each Ubuntu package is in /usr/share/doc/<package>/copyright, and the
+common license texts are in /usr/share/common-licenses. This command lists the source
+packages in the image with their versions:
+
+    dpkg-query -W -f '${source:Package} ${source:Version}\n'
+
+Ubuntu publishes them at https://launchpad.net/ubuntu/+source/<source package>/<version>.
+
+
+Libraries
+---------
+
+Some of these jars contain parts of other projects. Their notices and licenses are inside
+the jar, mostly under META-INF.
