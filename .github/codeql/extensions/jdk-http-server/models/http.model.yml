@@ -1,0 +1,10 @@
+# What a caller controls in a request: the method, the address, the headers and the body.
+extensions:
+  - addsTo:
+      pack: codeql/java-all
+      extensible: sourceModel
+    data:
+      - ["com.sun.net.httpserver", "HttpExchange", true, "getRequestMethod", "()", "", "ReturnValue", "remote", "manual"]
+      - ["com.sun.net.httpserver", "HttpExchange", true, "getRequestURI", "()", "", "ReturnValue", "remote", "manual"]
+      - ["com.sun.net.httpserver", "HttpExchange", true, "getRequestHeaders", "()", "", "ReturnValue", "remote", "manual"]
+      - ["com.sun.net.httpserver", "HttpExchange", true, "getRequestBody", "()", "", "ReturnValue", "remote", "manual"]
